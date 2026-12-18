@@ -49,7 +49,10 @@ Every push to `main` publishes the game to GitHub Pages through `.github/workflo
 the build stamps the commit id into the version label, adds cache-busting to the CSS/JS links,
 deploys, and creates a `v<version>` git tag the first time a version is pushed.
 
-Live at: https://rajatbyte.github.io/sea-dragon/
+Both deploys use the same build script, `scripts/build.sh`, which writes the site to `_site/`.
+
+- GitHub Pages: https://rajatbyte.github.io/sea-dragon/
+- Vercel: connected to this repo through `vercel.json`; every push to `main` deploys to production and other branches get preview links.
 
 ## Files
 
@@ -58,4 +61,6 @@ Live at: https://rajatbyte.github.io/sea-dragon/
 - `game.js` — game logic and canvas rendering
 - `version.js` — current version
 - `CHANGELOG.md` — release notes
+- `scripts/build.sh` — builds `_site/` for deploys
 - `.github/workflows/deploy.yml` — GitHub Pages deploy
+- `vercel.json` — Vercel config
