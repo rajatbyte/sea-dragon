@@ -19,13 +19,15 @@ npx serve .
 | Swim | WASD / arrow keys | Press anywhere and drag |
 | Boost (dive) | Hold Space | Hold BOOST |
 | Pause | P / Esc | Pause button |
-| Mute | M | Sound button |
 
 ## Features
 
 - New random map every game: islands with palms and sand, sandbars, rocky islets and boats sailing loops
 - Waves rolling onto every shore
-- Fish, golden bonus fish, and after 10 fish: jellyfish, octopus and starfish (+10 each)
+- Fish, golden bonus fish, and sea creatures that unlock as you go: starfish +20 (10 fish), jellyfish +50 (20 fish), octopus +100 (50 fish)
+- A big gold fish every 100 fish caught (+500)
+- At night fish become shrimp, and starfish, jellyfish and octopus become seahorses, glowing jellies and squid
+- Soft beach soundscape, and a night mode with fireflies around the islands and night sounds (toggles on the start screen)
 - Combos up to ×5 and levels that raise the tide speed
 - A booster every minute of play: hold boost to dive underwater as a shadow and swim faster (and pass under boats)
 - 10 dragon skins with scale textures

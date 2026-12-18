@@ -14,7 +14,17 @@
   const BOOST_EVERY = 60;             // seconds of play per booster
   const BOOST_MAX = 3;                // boosters you can hold
   const BOOST_FUEL = 5;               // seconds of dive per booster
-  const CREATURE_UNLOCK = 10;         // fish before sea creatures appear
+  // sea creatures unlock as you catch more fish
+  const CREATURES = {
+    star:    { unlock: 10, pts: 20,  name: 'Starfish',  color: '#ffd0a8', nightName: 'Seahorse',      nightColor: '#ffcf7a' },
+    jelly:   { unlock: 20, pts: 50,  name: 'Jellyfish', color: '#ffc2e0', nightName: 'Glowing jelly', nightColor: '#7fe7ff' },
+    octopus: { unlock: 50, pts: 100, name: 'Octopus',   color: '#e2c4ff', nightName: 'Squid',         nightColor: '#ff8fb8' },
+  };
+  const BIG_FISH_EVERY = 100;         // a big gold fish appears every 100 fish caught
+  const BIG_FISH_PTS = 500;
+  const isNight = () => !!store.data.settings.night;
+  const creatureName = (t) => (isNight() ? CREATURES[t].nightName : CREATURES[t].name);
+  const creatureColor = (t) => (isNight() ? CREATURES[t].nightColor : CREATURES[t].color);
   const STORE_KEY = 'seaDragon.records.v1';
 
   const DIFFS = {
@@ -74,8 +84,10 @@
       d.totalFish = d.totalFish || 0;
       d.totalTime = d.totalTime || 0;
       d.history = Array.isArray(d.history) ? d.history : [];
-      d.settings = Object.assign({ sound: true, diff: 'tides', skin: 'ember' }, d.settings || {});
-      delete d.settings.name;
+      const old = d.settings || {};
+      if (old.sound !== undefined && old.sfx === undefined) { old.sfx = old.sound; old.ambient = old.sound; }
+      delete old.sound; delete old.name;
+      d.settings = Object.assign({ sfx: true, ambient: true, night: false, diff: 'tides', skin: 'ember' }, old);
       if (!DIFFS[d.settings.diff]) d.settings.diff = 'tides';
       if (!SKINS.some((s) => s.id === d.settings.skin)) d.settings.skin = 'ember';
       this.data = d;
@@ -109,7 +121,8 @@
     levelBar: $('levelBar'), best: $('best'), combo: $('combo'), comboVal: $('comboVal'),
     fishCount: $('fishCount'), banner: $('banner'), stick: $('stick'), knob: $('stickKnob'),
     boostBtn: $('boostBtn'), boostBadge: $('boostBadge'), boostBar: $('boostBar'), boostNext: $('boostNext'),
-    boostCard: $('boostCard'), soundBtn: $('soundBtn'), skins: $('skins'), skinName: $('skinName'),
+    boostCard: $('boostCard'), skins: $('skins'),
+    ambientToggle: $('ambientToggle'), sfxToggle: $('sfxToggle'), nightToggle: $('nightToggle'), skinName: $('skinName'),
     skinToggle: $('skinToggle'), skinPanel: $('skinPanel'), skinCurrent: $('skinCurrent'), skinToggleText: $('skinToggleText'),
   };
   const boostSlots = Array.from(document.querySelectorAll('#boostSlots i'));
@@ -130,6 +143,7 @@
   let boosters = 0, boostClock = 0, fuel = 0, boosting = false, sub = 0, bubbleTimer = 0, boostsUsed = 0;
   let clock = 0, hudTimer = 0, mmTimer = 0, bannerTimer = null, frameNo = 0;
   let needsRender = true;
+  let nightK = 0;                // 0 = day, 1 = night (eased)
 
   // ================================================================ islands, islets, boats
   function makeIsland(rng, x, y, r, kind) {
@@ -244,6 +258,15 @@
       for (let i = 0; i < nr; i++) {
         const p = localToWorld(is, ra + (rng() - 0.5) * 0.6, 0.82 + rng() * 0.12);
         is.rocks.push({ x: p[0], y: p[1], r: 3 + rng() * 4 });
+      }
+    }
+
+    // fireflies that drift around each island at night
+    for (const is of islands) {
+      is.flies = [];
+      const nf = clamp(Math.round((is.r * Math.max(is.sx, 1)) / 13), 5, 16);
+      for (let i = 0; i < nf; i++) {
+        is.flies.push({ a: rng() * TAU, k: 0.8 + rng() * 0.65, sp: (0.04 + rng() * 0.1) * (rng() < 0.5 ? -1 : 1), ph: rng() * TAU, f: 0.5 + rng() * 1.1 });
       }
     }
 
@@ -490,8 +513,8 @@
     mctx.fillStyle = '#ffffff';
     for (const b of boats) { mctx.beginPath(); mctx.arc(b.x, b.y, 3 * u, 0, TAU); mctx.fill(); }
     for (const f of fish) {
-      mctx.fillStyle = f.golden ? C.gold : C.fish;
-      mctx.beginPath(); mctx.arc(f.x, f.y, (f.golden ? 3.4 : 2.2) * u, 0, TAU); mctx.fill();
+      mctx.fillStyle = f.golden || f.big ? C.gold : C.fish;
+      mctx.beginPath(); mctx.arc(f.x, f.y, (f.big ? 5.5 : f.golden ? 3.4 : 2.2) * u, 0, TAU); mctx.fill();
     }
     mctx.fillStyle = '#ff9ad0';
     for (const cr of creatures) { mctx.beginPath(); mctx.arc(cr.x, cr.y, 2.8 * u, 0, TAU); mctx.fill(); }
@@ -724,6 +747,13 @@
     fish.push({ x: p[0], y: p[1], a: Math.random() * TAU, wob: Math.random() * TAU, golden: !!golden, ttl: golden ? 10 : Infinity });
     return true;
   }
+  function spawnBigFish() {
+    const p = randomWaterSpot(320);
+    if (!p) return;
+    fish.push({ x: p[0], y: p[1], a: Math.random() * TAU, wob: 0, golden: false, big: true, ttl: 25 });
+    showBanner(isNight() ? 'Giant gold shrimp!' : 'Big gold fish!', `Worth +${BIG_FISH_PTS}, find it on the reef map`);
+    sfx.gold();
+  }
   const fishTarget = () => Math.min(32, diff.fish + level - 1);
 
   const swimBlocked = (x, y) => !inBounds(x, y, 30) || islandHit(x, y, 1.2) || isletHit(x, y, 14);
@@ -736,21 +766,22 @@
       f.fast = false;
       if (flee && dragon && dist2(dragon.x, dragon.y, f.x, f.y) < 140 * 140 && sub < 0.5) {
         f.a = Math.atan2(f.y - dragon.y, f.x - dragon.x) + Math.sin(f.wob * 0.3) * 0.5;
-        spd = f.golden ? 80 : 62; f.fast = true;
+        spd = f.big ? 52 : f.golden ? 80 : 62; f.fast = true;
       } else f.a += (Math.random() - 0.5) * dt * 2.4;
       const nx = f.x + Math.cos(f.a) * spd * dt, ny = f.y + Math.sin(f.a) * spd * dt;
       if (swimBlocked(nx, ny)) f.a += Math.PI * (0.6 + Math.random() * 0.8);
       else { f.x = nx; f.y = ny; }
-      if (f.golden) { f.ttl -= dt; if (f.ttl <= 0) fish.splice(i, 1); }
+      if (f.golden || f.big) { f.ttl -= dt; if (f.ttl <= 0) fish.splice(i, 1); }
     }
   }
 
-  const CREATURE_TYPES = ['jelly', 'octopus', 'star'];
   function spawnCreature() {
+    const types = Object.keys(CREATURES).filter((t) => fishEaten >= CREATURES[t].unlock);
+    if (!types.length) return;
     const p = randomWaterSpot(260);
     if (!p) return;
-    const type = CREATURE_TYPES[Math.floor(Math.random() * CREATURE_TYPES.length)];
-    creatures.push({ type, x: p[0], y: p[1], a: Math.random() * TAU, t: Math.random() * 10, ttl: 18, vx: 0, vy: 0, dart: 1 + Math.random() * 2, born: 0 });
+    const type = types[Math.floor(Math.random() * types.length)];
+    creatures.push({ type, x: p[0], y: p[1], a: Math.random() * TAU, t: Math.random() * 10, ttl: 12 + Math.random() * 8, vx: 0, vy: 0, dart: 1 + Math.random() * 2, born: 0 });
   }
   function updateCreatures(dt) {
     for (let i = creatures.length - 1; i >= 0; i--) {
@@ -790,9 +821,10 @@
       if (AC) { try { actx = new AC(); } catch (e) { actx = null; } }
     }
     if (actx && actx.state === 'suspended') actx.resume();
+    if (actx) startAmbient();
   }
   function tone(f1, f2, dur, type = 'sine', vol = 0.1, delay = 0) {
-    if (!actx || !store.data.settings.sound) return;
+    if (!actx || !store.data.settings.sfx) return;
     const t = actx.currentTime + delay;
     const o = actx.createOscillator(), g = actx.createGain();
     o.type = type;
@@ -950,27 +982,30 @@
 
   function eatFish(f, idx, scoring) {
     fish.splice(idx, 1);
-    splashes.push({ x: f.x, y: f.y, t: 0, life: 0.5, r0: 6, r1: f.golden ? 46 : 32, w: 3 });
-    dragon.grow += f.golden ? 3 : 1;
+    splashes.push({ x: f.x, y: f.y, t: 0, life: 0.5, r0: 6, r1: f.big ? 80 : f.golden ? 46 : 32, w: 3 });
+    dragon.grow += f.big ? 5 : f.golden ? 3 : 1;
     if (!scoring) { if (dragon.len + dragon.grow > 30) dragon.grow = 0; return; }
     registerCatch();
-    const pts = (f.golden ? 50 : 10) * combo;
+    const pts = f.big ? BIG_FISH_PTS : (f.golden ? 50 : 10) * combo;
     score += pts;
     fishEaten += 1;
-    pops.push({ x: f.x, y: f.y - 10, t: 0, text: '+' + pts, color: f.golden ? '#ffe48a' : '#ffffff' });
-    if (f.golden) { sfx.gold(); buzz(30); } else { sfx.eat(); buzz(8); }
-    levelProg += f.golden ? 3 : 1;
+    pops.push({ x: f.x, y: f.y - 10, t: 0, text: '+' + pts, color: f.golden || f.big ? '#ffe48a' : '#ffffff' });
+    if (f.golden || f.big) { sfx.gold(); buzz(30); } else { sfx.eat(); buzz(8); }
+    levelProg += f.big ? 5 : f.golden ? 3 : 1;
     if (levelProg >= levelNeed) {
       level += 1; levelProg = 0; levelNeed = 10 + level * 5;
       speedMul = Math.min(1.5, 1 + (level - 1) * 0.05);
       showBanner(`Level ${level}`, 'The tide picks up');
       sfx.level();
     }
-    if (!creaturesOn && fishEaten >= CREATURE_UNLOCK) {
-      creaturesOn = true;
-      creatureTimer = 1.5;
-      showBanner('Sea creatures!', 'Jellies, octopus and starfish: +10 each');
+    for (const t in CREATURES) {
+      if (fishEaten === CREATURES[t].unlock) {
+        creaturesOn = true;
+        creatureTimer = 1;
+        showBanner(creatureName(t) + (t === 'jelly' && isNight() ? 'fish appear!' : ' appear!'), `Catch one for +${CREATURES[t].pts}`);
+      }
     }
+    if (fishEaten % BIG_FISH_EVERY === 0) spawnBigFish();
   }
 
   function eatCreature(c, idx) {
@@ -978,10 +1013,10 @@
     splashes.push({ x: c.x, y: c.y, t: 0, life: 0.55, r0: 6, r1: 38, w: 3 });
     dragon.grow += 1;
     registerCatch();
-    score += 10;
+    const info = CREATURES[c.type];
+    score += info.pts;
     creaturesEaten += 1;
-    const col = c.type === 'jelly' ? '#ffc2e0' : c.type === 'octopus' ? '#e2c4ff' : '#ffd0a8';
-    pops.push({ x: c.x, y: c.y - 10, t: 0, text: '+10', color: col });
+    pops.push({ x: c.x, y: c.y - 10, t: 0, text: '+' + info.pts, color: creatureColor(c.type) });
     sfx.creature(); buzz(12);
   }
 
@@ -1013,7 +1048,6 @@
     } else if (state === 'menu' || state === 'over') {
       if ((k === 'enter' || k === ' ') && !onButton && !e.repeat) { e.preventDefault(); startGame(); return; }
     }
-    if (k === 'm' && !e.repeat) toggleSound();
     keys.add(k);
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
@@ -1087,7 +1121,9 @@
   $('quitBtn').addEventListener('click', toMenu);
   $('resumeBtn').addEventListener('click', resume);
   $('pauseBtn').addEventListener('click', () => pause());
-  el.soundBtn.addEventListener('click', (e) => { toggleSound(); e.currentTarget.blur(); });
+  el.ambientToggle.addEventListener('click', () => flipSetting('ambient'));
+  el.sfxToggle.addEventListener('click', () => flipSetting('sfx'));
+  el.nightToggle.addEventListener('click', () => flipSetting('night'));
   document.querySelectorAll('#diffs button').forEach((b) => b.addEventListener('click', () => setDiff(b.dataset.diff)));
 
 
@@ -1105,19 +1141,110 @@
     renderRecords();
   });
 
-  function toggleSound() {
-    store.data.settings.sound = !store.data.settings.sound;
-    store.save();
-    applySound();
-    if (store.data.settings.sound) { initAudio(); tone(660, 880, 0.08, 'triangle', 0.08); }
+  // ---------------------------------------------------------------- settings
+  function applySettings() {
+    const st = store.data.settings;
+    el.ambientToggle.setAttribute('aria-pressed', String(!!st.ambient));
+    el.sfxToggle.setAttribute('aria-pressed', String(!!st.sfx));
+    el.nightToggle.setAttribute('aria-pressed', String(!!st.night));
+    document.body.classList.toggle('night', !!st.night);
+    updateAmbientVolume();
   }
-  function applySound() {
-    const on = store.data.settings.sound;
-    el.soundBtn.classList.toggle('muted', !on);
-    el.soundBtn.setAttribute('aria-label', on ? 'Mute sound' : 'Turn sound on');
+  function flipSetting(key) {
+    store.data.settings[key] = !store.data.settings[key];
+    store.save();
+    initAudio();
+    applySettings();
+    if (key === 'sfx' && store.data.settings.sfx) tone(660, 880, 0.08, 'triangle', 0.08);
   }
 
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  // ---------------------------------------------------------------- beach soundscape
+  // Everything is synthesised with Web Audio: no sound files to download.
+  let amb = null;
+  function noiseBuffer(seconds, brown) {
+    const len = Math.floor(actx.sampleRate * seconds);
+    const buf = actx.createBuffer(1, len, actx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+    }
+    return buf;
+  }
+  function startAmbient() {
+    if (!actx || amb) return;
+    const master = actx.createGain(); master.gain.value = 0; master.connect(actx.destination);
+    const surf = actx.createBufferSource(); surf.buffer = noiseBuffer(6, true); surf.loop = true;
+    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 400;
+    const swell = actx.createGain(); swell.gain.value = 0.12;
+    surf.connect(lp); lp.connect(swell); swell.connect(master);
+    const hiss = actx.createBufferSource(); hiss.buffer = noiseBuffer(3, false); hiss.loop = true;
+    const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 0.6;
+    const foam = actx.createGain(); foam.gain.value = 0;
+    hiss.connect(bp); bp.connect(foam); foam.connect(master);
+    surf.start(); hiss.start();
+    const now = actx.currentTime;
+    amb = { master, lp, swell, foam, nextWave: now + 0.1, nextCall: now + 4, nextCricket: now + 1, nextFrog: now + 3 };
+    updateAmbientVolume();
+  }
+  function updateAmbientVolume() {
+    if (!amb) return;
+    amb.master.gain.setTargetAtTime(store.data.settings.ambient ? 0.55 : 0, actx.currentTime, 0.4);
+  }
+  // one wave: the swell builds, breaks with a burst of foam, then draws back
+  function scheduleWave(t0) {
+    const dur = 6 + Math.random() * 3, rise = dur * 0.4;
+    const peak = (store.data.settings.night ? 0.45 : 0.6) * (0.8 + Math.random() * 0.4);
+    const sw = amb.swell.gain, lf = amb.lp.frequency, fo = amb.foam.gain;
+    sw.setValueAtTime(0.12, t0); sw.linearRampToValueAtTime(peak, t0 + rise); sw.linearRampToValueAtTime(0.12, t0 + dur);
+    lf.setValueAtTime(380, t0); lf.linearRampToValueAtTime(1100, t0 + rise); lf.exponentialRampToValueAtTime(380, t0 + dur);
+    fo.setValueAtTime(0, t0); fo.linearRampToValueAtTime(0, t0 + rise * 0.85); fo.linearRampToValueAtTime(0.07 * peak, t0 + rise + 0.3); fo.linearRampToValueAtTime(0, t0 + dur * 0.9);
+    return t0 + dur;
+  }
+  function ambTone(f1, f2, dur, type, vol, delay = 0) {
+    const t = actx.currentTime + delay;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f1, t);
+    o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.03, dur / 3));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(amb.master);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  const gulls = () => {
+    const n = 2 + Math.floor(Math.random() * 3), f = 1350 + Math.random() * 300;
+    for (let i = 0; i < n; i++) { ambTone(f, f * 0.7, 0.22, 'triangle', 0.03, i * 0.3); ambTone(f * 1.1, f * 0.8, 0.12, 'sine', 0.015, i * 0.3 + 0.02); }
+  };
+  const crickets = () => {
+    const f = 4200 + Math.random() * 700, n = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) ambTone(f, f * 1.01, 0.035, 'sine', 0.014, i * 0.06);
+  };
+  const frog = () => {
+    const f = 140 + Math.random() * 50;
+    ambTone(f, f * 0.7, 0.14, 'triangle', 0.06); ambTone(f * 1.05, f * 0.72, 0.12, 'triangle', 0.05, 0.22);
+  };
+  const owl = () => { ambTone(420, 390, 0.32, 'sine', 0.05); ambTone(440, 360, 0.55, 'sine', 0.05, 0.6); };
+  const nightBird = () => { ambTone(1300, 1900, 0.18, 'sine', 0.025); ambTone(1900, 1100, 0.25, 'sine', 0.025, 0.2); ambTone(1500, 1700, 0.12, 'sine', 0.02, 0.6); };
+  function ambientTick() {
+    if (!amb || !store.data.settings.ambient || actx.state !== 'running') return;
+    const now = actx.currentTime;
+    if (now > amb.nextWave - 1) amb.nextWave = scheduleWave(Math.max(amb.nextWave, now));
+    if (!store.data.settings.night) {
+      if (now > amb.nextCall) { gulls(); amb.nextCall = now + 7 + Math.random() * 12; }
+    } else {
+      if (now > amb.nextCricket) { crickets(); amb.nextCricket = now + 0.45 + Math.random() * 0.9; }
+      if (now > amb.nextFrog) { frog(); amb.nextFrog = now + 2.5 + Math.random() * 5; }
+      if (now > amb.nextCall) { if (Math.random() < 0.5) owl(); else nightBird(); amb.nextCall = now + 8 + Math.random() * 14; }
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pause();
+    if (actx) { if (document.hidden) actx.suspend(); else actx.resume(); }
+  });
 
   // ================================================================ records UI
   function ago(ts) {
@@ -1196,6 +1323,8 @@
   // ================================================================ update
   function update(dt) {
     clock += dt;
+    nightK += ((store.data.settings.night ? 1 : 0) - nightK) * Math.min(1, dt * 3);
+    ambientTick();
     for (const b of boats) moveBoat(b, dt);
 
     if (state === 'playing') {
@@ -1231,8 +1360,8 @@
       if (creaturesOn) {
         creatureTimer -= dt;
         if (creatureTimer <= 0) {
-          if (creatures.length < 4) spawnCreature();
-          creatureTimer = 5 + Math.random() * 6;
+          if (creatures.length < 6) spawnCreature();
+          creatureTimer = 3 + Math.random() * 4;
         }
       }
     } else {
@@ -1263,14 +1392,14 @@
       if (state === 'playing') {
         const [tx, ty] = headTip(dragon);
         for (let i = fish.length - 1; i >= 0; i--) {
-          const f = fish[i], r = f.golden ? 28 : 22;
+          const f = fish[i], r = f.big ? 44 : f.golden ? 28 : 22;
           if (dist2(f.x, f.y, tx, ty) < r * r) eatFish(f, i, true);
         }
         for (let i = creatures.length - 1; i >= 0; i--) {
           const c = creatures[i];
           if (dist2(c.x, c.y, tx, ty) < 24 * 24) eatCreature(c, i);
         }
-        while (fish.filter((f) => !f.golden).length < fishTarget()) if (!spawnFish(false)) break;
+        while (fish.filter((f) => !f.golden && !f.big).length < fishTarget()) if (!spawnFish(false)) break;
       }
 
       hudTimer -= dt;
@@ -1357,7 +1486,7 @@
     if (dragon && sub > 0.01) drawSilhouette(dragon, sub);
 
     for (const c of creatures) if (inView(c.x, c.y, 40)) drawCreature(c);
-    for (const f of fish) if (inView(f.x, f.y, 40)) drawFish(f);
+    for (const f of fish) if (inView(f.x, f.y, 90)) drawFish(f);
 
     if (dragon && sub < 0.99) {
       if (sub > 0.01) ctx.globalAlpha = 1 - sub;
@@ -1366,6 +1495,8 @@
     }
     for (const b of boats) if (inView(b.x, b.y, 80)) drawBoat(b);
 
+
+    if (nightK > 0.01) drawNight(inView);
 
     if (pops.length) {
       const size = Math.max(22, 20 / zoom);
@@ -1382,6 +1513,77 @@
       }
       ctx.globalAlpha = 1;
     }
+  }
+
+  // ---------------------------------------------------------------- night
+  const glowCache = {};
+  function glowSprite(color) {
+    if (glowCache[color]) return glowCache[color];
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, color); gr.addColorStop(0.3, color + '88'); gr.addColorStop(1, color + '00');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return (glowCache[color] = c);
+  }
+  function glow(color, x, y, r, a) {
+    if (a <= 0.005) return;
+    ctx.globalAlpha = Math.min(1, a);
+    ctx.drawImage(glowSprite(color), x - r, y - r, r * 2, r * 2);
+  }
+  function flyPos(is, f, t) {
+    const ang = f.a + f.sp * t + 0.3 * Math.sin(t * f.f + f.ph);
+    const kk = f.k + 0.14 * Math.sin(t * f.f * 1.3 + f.ph * 2);
+    const p = localToWorld(is, ang, kk);
+    p[0] += Math.sin(t * 2.1 + f.ph) * 4; p[1] += Math.cos(t * 1.7 + f.ph) * 4;
+    return p;
+  }
+  function drawNight(inView) {
+    const k = nightK;
+    // darken the whole scene, then a soft vignette
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = k;
+    ctx.fillStyle = '#3a4c86';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = 'source-over';
+    const cw = canvas.width, ch = canvas.height;
+    const vg = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.3, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
+    vg.addColorStop(0, 'rgba(4,10,30,0)'); vg.addColorStop(1, 'rgba(4,10,30,0.5)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, cw, ch);
+    ctx.restore();
+    setWorld();
+
+    // lights
+    ctx.globalCompositeOperation = 'lighter';
+    for (const f of fish) if (inView(f.x, f.y, 90)) glow(f.big || f.golden ? '#ffd23a' : '#ffb39a', f.x, f.y, f.big ? 95 : f.golden ? 46 : 24, (f.big ? 0.75 : f.golden ? 0.6 : 0.32) * k);
+    for (const c of creatures) if (inView(c.x, c.y, 40)) glow(creatureColor(c.type), c.x, c.y, c.type === 'jelly' ? 44 : 34, (c.type === 'jelly' ? 0.7 : 0.45) * k * Math.min(c.born, c.ttl / 1.5, 1));
+    for (const b of boats) {
+      if (!inView(b.x, b.y, 90)) continue;
+      const ca = Math.cos(b.a), sa = Math.sin(b.a);
+      glow('#ffcf73', b.x + ca * b.len * 0.4, b.y + sa * b.len * 0.4, 34, 0.7 * k);
+      glow('#ffcf73', b.x - ca * b.len * 0.35, b.y - sa * b.len * 0.35, 20, 0.45 * k);
+    }
+    if (dragon && sub < 0.9) glow(skin.fin, dragon.x + Math.cos(dragon.angle) * 8, dragon.y + Math.sin(dragon.angle) * 8, 36, 0.28 * (1 - sub) * k);
+
+    // fireflies drifting around the islands
+    const t = clock;
+    for (const is of islands) {
+      if (!is.flies || !inView(is.x, is.y, is.bound * 1.7)) continue;
+      for (const f of is.flies) {
+        const p = flyPos(is, f, t), q = flyPos(is, f, t - 0.18);
+        const blink = 0.3 + 0.7 * Math.pow(0.5 + 0.5 * Math.sin(t * f.f * 2.4 + f.ph * 3), 2);
+        glow('#d6ff6e', q[0], q[1], 7, 0.25 * blink * k);
+        glow('#d6ff6e', p[0], p[1], 12 + 6 * blink, 0.75 * blink * k);
+        ctx.globalAlpha = Math.min(1, blink * k);
+        ctx.fillStyle = '#f6ffd0';
+        ctx.fillRect(p[0] - 1.2, p[1] - 1.2, 2.4, 2.4);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   function prefetchTile(tx0, tx1, ty0, ty1) {
@@ -1465,8 +1667,84 @@
     ctx.restore();
   }
 
+  function fishShape(gold, wob) {
+    ctx.save(); ctx.translate(-8, 0); ctx.rotate(Math.sin(wob) * 0.4);
+    ctx.fillStyle = gold ? C.goldTail : C.fishTail;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-9, -6); ctx.lineTo(-7, 0); ctx.lineTo(-9, 6); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = gold ? C.gold : C.fish;
+    ctx.beginPath(); ctx.ellipse(0, 0, 10, 5, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = gold ? C.goldTail : C.fishTail;
+    ctx.beginPath(); ctx.moveTo(-2, -4.6); ctx.quadraticCurveTo(2, -8, 5, -4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#1b2a33';
+    ctx.beginPath(); ctx.arc(5.5, -1.2, 1.4, 0, TAU); ctx.fill();
+  }
+  // top-down shrimp, head towards +x
+  function shrimpShape(gold, wob) {
+    const col = gold ? '#ffc21a' : '#ff8f73', light = gold ? '#fff0a8' : '#ffc6b0';
+    ctx.save(); ctx.translate(-13, 0); ctx.rotate(Math.sin(wob) * 0.3);
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(-6, -5); ctx.lineTo(-4, 0); ctx.lineTo(-6, 5); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    for (let i = 0; i < 5; i++) {
+      const x = -10 + i * 3.8, y = Math.sin(wob + i * 0.7) * 0.7, r = 2.4 + i * 0.35;
+      ctx.fillStyle = i % 2 ? light : col;
+      ctx.beginPath(); ctx.ellipse(x, y, 2.5, r, 0, 0, TAU); ctx.fill();
+    }
+    ctx.strokeStyle = col; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) { const x = -4 + i * 4; ctx.moveTo(x, 3); ctx.lineTo(x - 1.5, 6 + Math.sin(wob * 2 + i) * 1); ctx.moveTo(x, -3); ctx.lineTo(x - 1.5, -6 - Math.sin(wob * 2 + i) * 1); }
+    ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.ellipse(9, 0, 5, 3.8, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(13, -1); ctx.lineTo(18, 0); ctx.lineTo(13, 1); ctx.fill();
+    ctx.fillStyle = '#1b2a33';
+    ctx.beginPath(); ctx.arc(11, -2.8, 1.1, 0, TAU); ctx.arc(11, 2.8, 1.1, 0, TAU); ctx.fill();
+    ctx.strokeStyle = light; ctx.lineWidth = 0.7;
+    const s = Math.sin(wob * 0.7) * 3;
+    ctx.beginPath();
+    ctx.moveTo(13, -2); ctx.quadraticCurveTo(22, -6 + s, 30, -12 + s);
+    ctx.moveTo(13, 2); ctx.quadraticCurveTo(22, 6 - s, 30, 12 - s);
+    ctx.stroke();
+  }
   function drawFish(f) {
-    if (f.golden && f.ttl < 3 && Math.floor(f.ttl * 6) % 2 === 0) return;
+    if ((f.golden || f.big) && f.ttl < 3 && Math.floor(f.ttl * 6) % 2 === 0) return;
+    const night = isNight();
+    if (f.big) {
+      ctx.save(); ctx.translate(f.x, f.y);
+      ctx.fillStyle = 'rgba(255,236,150,0.22)';
+      ctx.beginPath(); ctx.arc(0, 0, 46, 0, TAU); ctx.fill();
+      ctx.save(); ctx.rotate(clock * 1.2);
+      ctx.setLineDash([7, 7]); ctx.strokeStyle = 'rgba(255,228,138,0.95)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, 54, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * TAU, r = 54, s = 3 + Math.sin(clock * 5 + i) * 1.5;
+        ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r, s, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+      ctx.rotate(f.a); ctx.scale(2.6, 2.6);
+      if (night) shrimpShape(true, f.wob); else fishShape(true, f.wob);
+      ctx.restore();
+      return;
+    }
+    if (night) {
+      ctx.save(); ctx.translate(f.x, f.y);
+      if (f.golden) {
+        ctx.save(); ctx.rotate(clock * 1.5);
+        ctx.setLineDash([4, 5]); ctx.strokeStyle = 'rgba(255,228,138,0.9)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, 28, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+        ctx.restore();
+      }
+      ctx.rotate(f.a);
+      if (f.golden) ctx.scale(1.5, 1.5);
+      shrimpShape(f.golden, f.wob);
+      ctx.restore();
+      return;
+    }
+    drawDayFish(f);
+  }
+  function drawDayFish(f) {
     ctx.save();
     ctx.translate(f.x, f.y);
     if (f.golden) {
@@ -1496,12 +1774,12 @@
   }
 
   function drawCreature(c) {
-    if (c.ttl < 3 && Math.floor(c.ttl * 6) % 2 === 0) return;
     ctx.save();
     ctx.translate(c.x, c.y);
-    ctx.globalAlpha = c.born;
+    ctx.globalAlpha = Math.max(0, Math.min(c.born, c.ttl / 1.5, 1));
     ctx.fillStyle = 'rgba(255,255,255,0.15)';
     ctx.beginPath(); ctx.arc(0, 0, 22, 0, TAU); ctx.fill();
+    if (isNight()) { drawNightCreature(c); ctx.restore(); ctx.globalAlpha = 1; return; }
     if (c.type === 'jelly') {
       ctx.rotate(c.a);
       const pulse = 1 + 0.12 * Math.sin(c.t * 5.2);
@@ -1559,6 +1837,75 @@
     }
     ctx.restore();
     ctx.globalAlpha = 1;
+  }
+
+  // night versions: starfish → seahorse, jellyfish → glowing jelly, octopus → squid
+  function drawNightCreature(c) {
+    if (c.type === 'star') {
+      const bob = Math.sin(c.t * 2.2) * 2.5;
+      ctx.translate(0, bob);
+      ctx.rotate(Math.sin(c.t * 1.3) * 0.15);
+      ctx.scale(1.45, 1.45);
+      ctx.fillStyle = '#ffb347'; ctx.strokeStyle = '#e07b20';
+      ctx.save(); ctx.translate(-4.5, -1); ctx.rotate(Math.sin(c.t * 14) * 0.25);
+      ctx.fillStyle = 'rgba(255,214,150,0.8)';
+      ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(-6, -2); ctx.lineTo(-6, 3); ctx.lineTo(0, 4); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#ffb347';
+      ctx.beginPath(); ctx.ellipse(0, 0, 4.6, 8, 0.15, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(1, -10, 4.2, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(3.5, -12); ctx.lineTo(10, -11.5); ctx.lineTo(10, -9.5); ctx.lineTo(3.5, -8.5); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-1, -13.5); ctx.lineTo(0, -17); ctx.lineTo(2.5, -13.5); ctx.fill();
+      ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffb347';
+      ctx.beginPath(); ctx.moveTo(0, 7); ctx.quadraticCurveTo(-1, 12, 2, 14); ctx.arc(4, 12, 2.8, Math.PI * 0.9, Math.PI * 2.6); ctx.stroke();
+      ctx.strokeStyle = '#e07b20'; ctx.lineWidth = 1;
+      ctx.beginPath(); for (let i = -4; i <= 5; i += 2.2) { ctx.moveTo(1.5, i); ctx.lineTo(4.4, i); } ctx.stroke();
+      ctx.fillStyle = '#1b2a33'; ctx.beginPath(); ctx.arc(2.4, -10.6, 1.1, 0, TAU); ctx.fill();
+    } else if (c.type === 'jelly') {
+      ctx.rotate(c.a);
+      const pulse = 1 + 0.14 * Math.sin(c.t * 5.2);
+      ctx.strokeStyle = 'rgba(140,235,255,0.85)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const y = (i - 2.5) * 3;
+        ctx.moveTo(-6, y);
+        ctx.bezierCurveTo(-15, y + Math.sin(c.t * 4 + i) * 4, -22, y - Math.sin(c.t * 4 + i) * 4, -32, y + Math.sin(c.t * 3 + i) * 3);
+      }
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(120,230,255,0.55)';
+      ctx.beginPath(); ctx.ellipse(0, 0, 12 * pulse, 12 / pulse, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(220,250,255,0.9)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = 'rgba(235,255,255,0.95)';
+      ctx.beginPath(); ctx.arc(0, 0, 4 + Math.sin(c.t * 5.2) * 0.8, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(160,120,255,0.8)';
+      for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + 0.785; ctx.beginPath(); ctx.arc(Math.cos(a) * 7, Math.sin(a) * 7, 1.8, 0, TAU); ctx.fill(); }
+    } else {
+      // squid swims tail-first: mantle points along its motion
+      ctx.rotate(c.a);
+      ctx.strokeStyle = '#d9577f'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const y = (i - 3.5) * 1.6, w = Math.sin(c.t * 6 + i) * 2;
+        ctx.moveTo(-6, y); ctx.quadraticCurveTo(-11, y + w, -15, y * 1.4 - w);
+      }
+      ctx.stroke();
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-6, -2); ctx.bezierCurveTo(-14, -4 + Math.sin(c.t * 4) * 3, -20, -2, -26, -5 + Math.sin(c.t * 4) * 3);
+      ctx.moveTo(-6, 2); ctx.bezierCurveTo(-14, 4 - Math.sin(c.t * 4) * 3, -20, 2, -26, 5 - Math.sin(c.t * 4) * 3);
+      ctx.stroke();
+      ctx.fillStyle = '#f06f97';
+      ctx.beginPath(); ctx.moveTo(-6, -5); ctx.quadraticCurveTo(10, -6, 16, 0); ctx.quadraticCurveTo(10, 6, -6, 5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ff9fbd';
+      const fl = Math.sin(c.t * 8) * 1.5;
+      ctx.beginPath(); ctx.moveTo(9, -3); ctx.lineTo(17, -8 - fl); ctx.lineTo(15, 0); ctx.lineTo(17, 8 + fl); ctx.lineTo(9, 3); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,220,235,0.8)';
+      ctx.beginPath(); ctx.arc(2, -1.5, 1, 0, TAU); ctx.arc(6, 1.5, 1, 0, TAU); ctx.arc(9, -0.5, 0.9, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(-4, -3.6, 2, 0, TAU); ctx.arc(-4, 3.6, 2, 0, TAU); ctx.fill();
+      ctx.fillStyle = C.eye;
+      ctx.beginPath(); ctx.arc(-4.5, -3.6, 1, 0, TAU); ctx.arc(-4.5, 3.6, 1, 0, TAU); ctx.fill();
+    }
   }
 
   function segAngle(s, i) { return Math.atan2(s[(i - 1) * 2 + 1] - s[i * 2 + 1], s[(i - 1) * 2] - s[i * 2]); }
@@ -1715,7 +2062,12 @@
   const versionLabel = 'v' + VERSION + (BUILD && BUILD !== 'local' ? ' · ' + BUILD : '');
   document.querySelectorAll('.version').forEach((n) => { n.textContent = versionLabel; });
   store.load();
-  applySound();
+  nightK = store.data.settings.night ? 1 : 0;
+  applySettings();
+  // browsers only allow sound after the first tap or key press
+  const unlockAudio = () => initAudio();
+  window.addEventListener('pointerdown', unlockAudio, { once: true });
+  window.addEventListener('keydown', unlockAudio, { once: true });
   diffKey = store.data.settings.diff;
   diff = DIFFS[diffKey];
   buildSkinPicker();
@@ -1733,7 +2085,9 @@
     get state() { return state; },
     get stats() { return { score, fishEaten, creaturesEaten, level, len: Math.floor(dragon.len), combo, boosters, fuel: +fuel.toFixed(2), sub: +sub.toFixed(2), creatures: creatures.length, tiles: tiles.size }; },
     giveBooster() { boosters = Math.min(BOOST_MAX, boosters + 1); },
-    unlockCreatures() { fishEaten = Math.max(fishEaten, CREATURE_UNLOCK); creaturesOn = true; creatureTimer = 0; },
+    spawnBigFish() { spawnBigFish(); },
+    unlockCreatures() { fishEaten = Math.max(fishEaten, CREATURES.octopus.unlock); creaturesOn = true; creatureTimer = 0; },
+    get ambient() { return amb ? { running: actx.state, nextWave: +amb.nextWave.toFixed(1) } : null; },
     store, startGame, toMenu,
   };
 })();

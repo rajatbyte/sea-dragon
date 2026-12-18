@@ -3,6 +3,19 @@
 All notable changes to Sea Dragon. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for big game changes, MINOR for new features, PATCH for fixes.
 
+## [1.2.0] - 2026-12-18
+
+- Sea creatures keep appearing at random once unlocked (up to 6 at a time) and fade away after 12–20 seconds
+- Night has its own sea life: fish become shrimp, starfish become seahorses, jellyfish become glowing jellies and octopuses become squid
+- Big gold fish (a giant gold shrimp at night) appears every 100 fish caught: +500 points and +5 length
+
+## [1.1.0] - 2026-12-18
+
+- Sea creatures now unlock in tiers with their own points: starfish +20 after 10 fish, jellyfish +50 after 20, octopus +100 after 50
+- Soft beach soundscape in the background (waves and gulls), made with Web Audio, no sound files
+- Night mode: darker lagoon, glowing fish and boat lanterns, fireflies drifting around every island, and night sounds (crickets, frogs, owls, night birds)
+- Beach sound, effects and night mode toggles on the start screen; the sound button is gone from the play screen
+
 ## [1.0.0] - 2026-12-18
 
 First public version.

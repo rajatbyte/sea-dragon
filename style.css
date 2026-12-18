@@ -270,6 +270,27 @@ body.touch .desktop-only { display: none !important; }
 }
 .skins button canvas { width: 100%; max-width: 72px; height: auto; aspect-ratio: 2 / 1; display: block; }
 .skins button[aria-pressed="true"] { border-color: var(--gold); background: rgba(255, 210, 87, 0.14); }
+.toggles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.toggle {
+  position: relative;
+  height: 46px; padding: 0 8px; border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.16); background: transparent;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  font-weight: 700; font-size: 14px; color: var(--mint);
+  white-space: nowrap;
+}
+.toggle svg { flex-shrink: 0; }
+.toggle::after {
+  content: ""; position: absolute; top: 6px; right: 6px;
+  width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.22);
+}
+.toggle[aria-pressed="true"] { border-color: var(--shallow); background: rgba(111, 224, 210, 0.16); color: #fff; }
+.toggle[aria-pressed="true"]::after { background: var(--shallow); }
+#nightToggle[aria-pressed="true"] { border-color: #a9b8ff; background: rgba(169, 184, 255, 0.16); }
+#nightToggle[aria-pressed="true"]::after { background: #d6ff6e; box-shadow: 0 0 8px #d6ff6e; }
+body.night .kicker { color: #d7e3ff; }
+@media (max-width: 420px) { .toggle { font-size: 12px; gap: 5px; padding: 0 4px; } .toggle svg { width: 15px; height: 15px; } }
+
 .diffs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .diffs button {
   height: 46px; border-radius: 12px;
