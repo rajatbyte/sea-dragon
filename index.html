@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b3a4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="Sea Dragon: a snake game on a tropical lagoon. Swim, eat fish, grow longer.">
+<title>Sea Dragon</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <canvas id="game" aria-label="Sea Dragon game area"></canvas>
+
+  <div id="stick" class="stick" hidden><div id="stickKnob" class="stick-knob"></div></div>
+
+  <!-- In-game HUD -->
+  <section id="hud" class="hud" hidden>
+    <div class="hud-top">
+      <div class="group left">
+        <div class="card stat"><span class="label">SCORE</span><span class="value" id="score">0</span></div>
+        <div class="card stat"><span class="label">LENGTH</span><span class="value" id="length">8</span></div>
+        <div class="card level-card">
+          <div class="level-row label"><span id="levelLabel">LEVEL 1</span><span id="levelCount">0 / 15 FISH</span></div>
+          <div class="bar"><div class="bar-fill" id="levelBar"></div></div>
+        </div>
+      </div>
+      <div class="group right">
+        <div class="card best-card">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffd257" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>
+          <span class="label">BEST</span><span class="value small" id="best">0</span>
+        </div>
+        <button class="icon-btn sound-btn" id="soundBtn" type="button" aria-label="Mute sound">
+          <svg class="ico-on" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          <svg class="ico-off" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5zM22 9l-6 6M16 9l6 6"/></svg>
+        </button>
+        <button class="icon-btn coral" id="pauseBtn" type="button" aria-label="Pause">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="card minimap-card">
+      <div class="mm-head label"><span>REEF MAP</span><span id="fishCount">0 FISH</span></div>
+      <canvas id="minimap" aria-label="Minimap"></canvas>
+    </div>
+
+    <div class="hud-bottom-left">
+      <div class="card boost-card" id="boostCard" data-mode="next">
+        <div class="dash-head"><span class="label">BOOST</span><span class="key desktop-only">HOLD SPACE</span></div>
+        <div class="boost-slots" id="boostSlots" aria-label="Boosters"><i><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></i><i><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></i><i><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></i></div>
+        <div class="boost-meta"><div class="bar thin"><div class="bar-fill" id="boostBar"></div></div><span class="boost-next" id="boostNext">next 1:00</span></div>
+      </div>
+      <div class="combo" id="combo" hidden><span id="comboVal">×2</span><small>COMBO</small></div>
+    </div>
+
+    <div class="hint desktop-only"><span class="key">WASD</span> or arrows to swim · <span class="key">SPACE</span> hold to boost · <span class="key">P</span> pause</div>
+    <button class="dash-btn touch-only empty" id="boostBtn" type="button" aria-label="Boost: hold to dive"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg><span>BOOST</span><b class="badge" id="boostBadge">0</b></button>
+    <div class="banner" id="banner" aria-live="polite"></div>
+  </section>
+
+  <!-- Start screen -->
+  <section id="startScreen" class="screen">
+    <div class="screen-inner">
+      <div class="title-block">
+        <div class="kicker">A REEF SNAKE GAME</div>
+        <h1 class="title">Sea Dragon</h1>
+      </div>
+      <div class="panel">
+        <p class="rules">Swim the lagoon, eat the fish, grow longer. Dodge sand, rocks, boats and your own tail.</p>
+        <div class="field">
+          <button type="button" class="skin-toggle" id="skinToggle" aria-expanded="false" aria-controls="skinPanel">
+            <canvas id="skinCurrent" width="144" height="72" aria-hidden="true"></canvas>
+            <span class="skin-toggle-text"><span class="label">DRAGON SKIN</span><span id="skinName">Ember scales</span></span>
+            <span class="skin-toggle-cta" id="skinToggleText">Change</span>
+          </button>
+          <div class="skin-panel" id="skinPanel" hidden>
+            <div class="skins" id="skins" role="group" aria-label="Dragon skin"></div>
+          </div>
+        </div>
+        <div class="field">
+          <div class="label">TIDE</div>
+          <div class="diffs" id="diffs">
+            <button type="button" data-diff="calm">Calm</button>
+            <button type="button" data-diff="tides">Tides</button>
+            <button type="button" data-diff="storm">Storm</button>
+          </div>
+        </div>
+        <button type="button" class="primary" id="playBtn">Dive in</button>
+        <div class="meta-row">
+          <span>Best on <span id="menuDiff">Tides</span>: <b class="gold" id="menuBest">0</b></span>
+          <span class="desktop-only">WASD / arrows · hold Space to boost</span>
+          <span class="touch-only">Drag to swim · hold BOOST</span>
+        </div>
+        <details class="records" id="records">
+          <summary>Your records</summary>
+          <div class="rec-stats">
+            <div><span class="label">GAMES</span><b id="statGames">0</b></div>
+            <div><span class="label">FISH EATEN</span><b id="statFish">0</b></div>
+            <div><span class="label">LONGEST</span><b id="statLongest">0</b></div>
+          </div>
+          <ol class="recent" id="recentList"></ol>
+          <button type="button" class="link-btn" id="resetBtn">Reset records</button>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="pauseScreen" class="screen dim" hidden>
+    <div class="panel narrow">
+      <h2 class="h2">Paused</h2>
+      <button type="button" class="primary" id="resumeBtn">Resume</button>
+      <div class="btn-row">
+        <button type="button" class="ghost" id="restartBtn">Restart</button>
+        <button type="button" class="ghost" id="quitBtn">Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Game over -->
+  <section id="overScreen" class="screen dim" hidden>
+    <div class="panel over">
+      <div class="over-head">
+        <div class="kicker gold" id="newBest" hidden>NEW BEST!</div>
+        <h2 class="h1" id="overTitle">Washed ashore</h2>
+        <p class="sub" id="overReason">Your dragon swam into the sand.</p>
+      </div>
+      <div class="stats">
+        <div class="stat-box"><span class="label">SCORE</span><b class="gold" id="oScore">0</b></div>
+        <div class="stat-box"><span class="label">CATCHES</span><b id="oFish">0</b></div>
+        <div class="stat-box"><span class="label">LONGEST DRAGON</span><b id="oLen">0</b></div>
+        <div class="stat-box"><span class="label">TIME SWUM</span><b id="oTime">0:00</b></div>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="primary grow" id="againBtn">Swim again</button>
+        <button type="button" class="ghost" id="menuBtn">Menu</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="game.js"></script>
+</body>
+</html>
