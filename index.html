@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=dev">
 </head>
 <body>
 <main id="app">
@@ -107,6 +107,7 @@
           <ol class="recent" id="recentList"></ol>
           <button type="button" class="link-btn" id="resetBtn">Reset records</button>
         </details>
+        <div class="version" id="versionMenu">v1.0.0</div>
       </div>
     </div>
   </section>
@@ -120,6 +121,7 @@
         <button type="button" class="ghost" id="restartBtn">Restart</button>
         <button type="button" class="ghost" id="quitBtn">Menu</button>
       </div>
+      <div class="version" id="versionPause">v1.0.0</div>
     </div>
   </section>
 
@@ -144,6 +146,7 @@
     </div>
   </section>
 </main>
-<script src="game.js"></script>
+<script src="version.js?v=dev"></script>
+<script src="game.js?v=dev"></script>
 </body>
 </html>

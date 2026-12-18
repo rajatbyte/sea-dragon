@@ -314,6 +314,8 @@ body.touch .desktop-only { display: none !important; }
 .link-btn { margin-top: 10px; background: none; border: 0; color: var(--mint); font-size: 13px; font-weight: 700; text-decoration: underline; padding: 6px 0; }
 .link-btn.confirm { color: #ffb199; }
 
+.version { font-size: 12px; font-weight: 700; color: var(--mint); text-align: center; opacity: 0.8; font-variant-numeric: tabular-nums; }
+
 .h1, .h2 { margin: 0; font-family: var(--fun); font-weight: 700; line-height: 1; }
 .h1 { font-size: clamp(40px, 9vw, 64px); }
 .h2 { font-size: 44px; }

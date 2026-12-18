@@ -33,8 +33,29 @@ npx serve .
 - Best scores, run history and settings saved in `localStorage`
 - Works on desktop and mobile (touch joystick, safe areas, landscape)
 
+## Versions and releases
+
+The version lives in one place: `version.js`. It shows on the start and pause screens.
+
+To release a new version:
+
+1. Bump `SEA_DRAGON_VERSION` in `version.js` (e.g. `1.0.0` → `1.1.0`).
+2. Add what changed to `CHANGELOG.md`.
+3. Commit and push to `main`.
+
+## Deploy
+
+Every push to `main` publishes the game to GitHub Pages through `.github/workflows/deploy.yml`:
+the build stamps the commit id into the version label, adds cache-busting to the CSS/JS links,
+deploys, and creates a `v<version>` git tag the first time a version is pushed.
+
+Live at: https://rajatbyte.github.io/sea-dragon/
+
 ## Files
 
 - `index.html` — page, HUD and menus
 - `style.css` — layout and responsive styles
 - `game.js` — game logic and canvas rendering
+- `version.js` — current version
+- `CHANGELOG.md` — release notes
+- `.github/workflows/deploy.yml` — GitHub Pages deploy

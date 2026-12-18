@@ -1710,6 +1710,10 @@
   }
 
   // ================================================================ boot
+  const VERSION = window.SEA_DRAGON_VERSION || 'dev';
+  const BUILD = window.SEA_DRAGON_BUILD || 'local';
+  const versionLabel = 'v' + VERSION + (BUILD && BUILD !== 'local' ? ' · ' + BUILD : '');
+  document.querySelectorAll('.version').forEach((n) => { n.textContent = versionLabel; });
   store.load();
   applySound();
   diffKey = store.data.settings.diff;
@@ -1724,6 +1728,7 @@
 
   // exposed for debugging in the console
   window.seaDragon = {
+    version: VERSION, build: BUILD,
     bot: false, botBoost: false,
     get state() { return state; },
     get stats() { return { score, fishEaten, creaturesEaten, level, len: Math.floor(dragon.len), combo, boosters, fuel: +fuel.toFixed(2), sub: +sub.toFixed(2), creatures: creatures.length, tiles: tiles.size }; },

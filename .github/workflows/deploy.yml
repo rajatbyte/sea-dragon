@@ -1,0 +1,69 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # create the version tag
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: meta
+        run: |
+          VERSION=$(sed -n "s/.*SEA_DRAGON_VERSION = '\([^']*\)'.*/\1/p" version.js)
+          if [ -z "$VERSION" ]; then echo "No version found in version.js"; exit 1; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "Building Sea Dragon v$VERSION (${GITHUB_SHA::7})"
+
+      - name: Build site
+        run: |
+          mkdir _site
+          cp index.html style.css game.js version.js _site/
+          # stamp the build id and bust browser caches for this release
+          sed -i "s/SEA_DRAGON_BUILD = 'local'/SEA_DRAGON_BUILD = '${{ steps.meta.outputs.short_sha }}'/" _site/version.js
+          sed -i "s/?v=dev/?v=${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.short_sha }}/g" _site/index.html
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Tag new version
+        run: |
+          TAG="v${{ steps.meta.outputs.version }}"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "$TAG already exists, not tagging"
+          else
+            git tag "$TAG"
+            git push origin "$TAG"
+            echo "Created tag $TAG"
+          fi
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
