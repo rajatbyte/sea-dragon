@@ -109,6 +109,9 @@ body.touch .desktop-only { display: none !important; }
   display: grid; place-items: center;
 }
 .icon-btn.coral { background: var(--coral); }
+.speed-btn { width: 56px; font-family: var(--fun); font-weight: 700; font-size: 20px; color: #fff; }
+.speed-btn[data-speed="2"] { background: #0e8f95; }
+.speed-btn[data-speed="3"] { background: #a86b04; }
 .sound-btn .ico-off { display: none; }
 .sound-btn.muted .ico-on { display: none; }
 .sound-btn.muted .ico-off { display: block; }
@@ -370,6 +373,7 @@ body.touch .mm-head { font-size: 9px; letter-spacing: 1px; margin-bottom: 5px; }
   .bar { height: 7px; }
   .best-card { display: none; }
   .icon-btn { width: 44px; height: 44px; border-radius: 12px; }
+  .speed-btn { width: 50px; font-size: 18px; }
   .hud-bottom-left { left: calc(var(--sal) + 12px); bottom: calc(var(--sab) + 14px); gap: 6px; }
   .boost-card { width: 150px; padding: 8px 11px; gap: 6px; }
   .boost-slots i { height: 20px; }

@@ -11,7 +11,7 @@
   const START_LEN = 10;
   const TILE = 512;                   // background tile size (world units)
   const COMBO_WINDOW = 3, MAX_COMBO = 5;
-  const BOOST_EVERY = 60;             // seconds of play per booster
+  const BOOST_EVERY = 15;             // seconds of play per booster
   const BOOST_MAX = 3;                // boosters you can hold
   const BOOST_FUEL = 5;               // seconds of dive per booster
   // sea creatures unlock as you catch more fish
@@ -87,7 +87,8 @@
       const old = d.settings || {};
       if (old.sound !== undefined && old.sfx === undefined) { old.sfx = old.sound; old.ambient = old.sound; }
       delete old.sound; delete old.name;
-      d.settings = Object.assign({ sfx: true, ambient: true, night: false, diff: 'tides', skin: 'ember' }, old);
+      d.settings = Object.assign({ sfx: true, ambient: true, night: false, diff: 'tides', skin: 'ember', speed: 1 }, old);
+      if (![1, 2, 3].includes(d.settings.speed)) d.settings.speed = 1;
       if (!DIFFS[d.settings.diff]) d.settings.diff = 'tides';
       if (!SKINS.some((s) => s.id === d.settings.skin)) d.settings.skin = 'ember';
       this.data = d;
@@ -122,6 +123,7 @@
     fishCount: $('fishCount'), banner: $('banner'), stick: $('stick'), knob: $('stickKnob'),
     boostBtn: $('boostBtn'), boostBadge: $('boostBadge'), boostBar: $('boostBar'), boostNext: $('boostNext'),
     boostCard: $('boostCard'), skins: $('skins'),
+    speedBtn: $('speedBtn'), speedLabel: $('speedLabel'),
     ambientToggle: $('ambientToggle'), sfxToggle: $('sfxToggle'), nightToggle: $('nightToggle'), skinName: $('skinName'),
     skinToggle: $('skinToggle'), skinPanel: $('skinPanel'), skinCurrent: $('skinCurrent'), skinToggleText: $('skinToggleText'),
   };
@@ -1031,7 +1033,7 @@
 
   // ================================================================ input
   const keys = new Set();
-  const DIR_KEYS = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'];
+  const DIR_KEYS = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
   window.addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') {
@@ -1042,9 +1044,10 @@
     const onButton = tag === 'BUTTON' || tag === 'SUMMARY';
     if (state === 'playing') {
       if (k === ' ' || DIR_KEYS.includes(k)) e.preventDefault();
-      if (k === 'p' || k === 'escape') { pause(); return; }
+      if (k === 'escape') { pause(); return; }
+      if (k === 's') { if (!e.repeat) cycleSpeed(); return; }
     } else if (state === 'paused') {
-      if ((k === 'p' || k === 'escape') && !e.repeat) { e.preventDefault(); resume(); return; }
+      if (k === 'escape' && !e.repeat) { e.preventDefault(); resume(); return; }
     } else if (state === 'menu' || state === 'over') {
       if ((k === 'enter' || k === ' ') && !onButton && !e.repeat) { e.preventDefault(); startGame(); return; }
     }
@@ -1055,10 +1058,10 @@
 
   function keyDir() {
     let x = 0, y = 0;
-    if (keys.has('arrowleft') || keys.has('a')) x -= 1;
-    if (keys.has('arrowright') || keys.has('d')) x += 1;
-    if (keys.has('arrowup') || keys.has('w')) y -= 1;
-    if (keys.has('arrowdown') || keys.has('s')) y += 1;
+    if (keys.has('arrowleft')) x -= 1;
+    if (keys.has('arrowright')) x += 1;
+    if (keys.has('arrowup')) y -= 1;
+    if (keys.has('arrowdown')) y += 1;
     return x || y ? Math.atan2(y, x) : null;
   }
 
@@ -1121,6 +1124,20 @@
   $('quitBtn').addEventListener('click', toMenu);
   $('resumeBtn').addEventListener('click', resume);
   $('pauseBtn').addEventListener('click', () => pause());
+  // swim speed: 1x → 2x → 3x → 1x
+  function applySpeed() {
+    const sp = store.data.settings.speed;
+    el.speedLabel.textContent = sp + '×';
+    el.speedBtn.dataset.speed = sp;
+    el.speedBtn.setAttribute('aria-label', `Swim speed ${sp}x, tap to change`);
+  }
+  function cycleSpeed() {
+    store.data.settings.speed = (store.data.settings.speed % 3) + 1;
+    store.save();
+    applySpeed();
+    tone(440 + store.data.settings.speed * 160, 520 + store.data.settings.speed * 200, 0.08, 'triangle', 0.08);
+  }
+  el.speedBtn.addEventListener('click', (e) => { cycleSpeed(); e.currentTarget.blur(); });
   el.ambientToggle.addEventListener('click', () => flipSetting('ambient'));
   el.sfxToggle.addEventListener('click', () => flipSetting('sfx'));
   el.nightToggle.addEventListener('click', () => flipSetting('night'));
@@ -1342,7 +1359,7 @@
           sfx.booster();
         }
       }
-      const held = boostBtnHeld || keys.has(' ') || keys.has('shift') || (window.seaDragon && window.seaDragon.botBoost);
+      const held = boostBtnHeld || keys.has(' ') || (window.seaDragon && window.seaDragon.botBoost);
       if (held && fuel <= 0.01 && boosters > 0) { boosters -= 1; fuel = BOOST_FUEL; boostsUsed += 1; }
       const wasBoosting = boosting;
       boosting = held && fuel > 0.01;
@@ -1373,8 +1390,17 @@
     if (sub < 0.001) sub = 0;
 
     if (state === 'playing') {
-      steer(dragon, dt, diff.turn * (1 - 0.12 * sub));
-      moveDragon(dragon, dt, diff.speed * speedMul * (1 + 0.85 * sub));
+      // move in small steps so fast speeds never skip past a rock or boat
+      const sm = store.data.settings.speed || 1;
+      const spd = diff.speed * speedMul * (sm + sub);   // dash adds +1x: 1x→2x, 2x→3x, 3x→4x
+      const steps = Math.max(1, Math.ceil((spd * dt) / 8));
+      const sdt = dt / steps;
+      let reason = null;
+      for (let i = 0; i < steps && !reason; i++) {
+        steer(dragon, sdt, diff.turn * (1 - 0.12 * sub) * (1 + (sm - 1) * 0.6));
+        moveDragon(dragon, sdt, spd);
+        reason = checkDeath(dragon, sub);
+      }
 
       if (sub > 0.3) {
         bubbleTimer -= dt;
@@ -1384,7 +1410,6 @@
         }
       }
 
-      const reason = checkDeath(dragon, sub);
       if (reason) die(reason);
 
       updateFish(dt, true);
@@ -2064,6 +2089,7 @@
   store.load();
   nightK = store.data.settings.night ? 1 : 0;
   applySettings();
+  applySpeed();
   // browsers only allow sound after the first tap or key press
   const unlockAudio = () => initAudio();
   window.addEventListener('pointerdown', unlockAudio, { once: true });

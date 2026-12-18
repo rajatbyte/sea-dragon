@@ -16,9 +16,10 @@ npx serve .
 
 | | Desktop | Mobile |
 |---|---|---|
-| Swim | WASD / arrow keys | Press anywhere and drag |
+| Swim | Arrow keys | Press anywhere and drag |
 | Boost (dive) | Hold Space | Hold BOOST |
-| Pause | P / Esc | Pause button |
+| Swim speed 1× / 2× / 3× | S | Speed button |
+| Pause | Esc | Pause button |
 
 ## Features
 
@@ -29,7 +30,7 @@ npx serve .
 - At night fish become shrimp, and starfish, jellyfish and octopus become seahorses, glowing jellies and squid
 - Soft beach soundscape, and a night mode with fireflies around the islands and night sounds (toggles on the start screen)
 - Combos up to ×5 and levels that raise the tide speed
-- A booster every minute of play: hold boost to dive underwater as a shadow and swim faster (and pass under boats)
+- A booster every 15 seconds of play (hold up to 3): hold boost to dive underwater as a shadow and swim faster (and pass under boats)
 - 10 dragon skins with scale textures
 - Calm, Tides and Storm difficulties
 - Best scores, run history and settings saved in `localStorage`
