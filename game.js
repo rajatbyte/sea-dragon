@@ -151,7 +151,8 @@
   let combo = 1, comboTimer = 0, runTime = 0, speedMul = 1;
   let goldenTimer = 15, creatureTimer = 6, creaturesOn = false;
   let shake = 0, dyingTimer = 0, deathReason = 'land';
-  let boosters = 0, boostClock = 0, fuel = 0, boosting = false, sub = 0, bubbleTimer = 0, boostsUsed = 0;
+  // booster cells: each holds 0..1 of a dive; one cell recharges at a time
+  let cells = [0, 0, 0], chargeIdx = -1, chargeT = 0, drainIdx = -1, boosting = false, sub = 0, bubbleTimer = 0, boostsUsed = 0;
   let clock = 0, hudTimer = 0, mmTimer = 0, bannerTimer = null, frameNo = 0;
   let needsRender = true;
   let nightK = 0;                // 0 = day, 1 = night (eased)
@@ -454,7 +455,9 @@
     }
     let at = bt.node, path = [];
     for (const is of stops) {
-      const tgt = is.nodes[Math.floor(Math.random() * is.nodes.length)];
+      const free = is.nodes.filter((n) => !boats.some((o) => o !== bt && o.dest === n));
+      const pool = free.length ? free : is.nodes;
+      const tgt = pool[Math.floor(Math.random() * pool.length)];
       const r = route(at, tgt);
       if (!r) continue;
       path = path.concat(path.length ? r.slice(1) : r);
@@ -485,6 +488,37 @@
     bt.v += (want - bt.v) * Math.min(1, dt * 1.5);
     bt.x += Math.cos(bt.a) * bt.v * dt; bt.y += Math.sin(bt.a) * bt.v * dt;
     if (Math.hypot(wp.x - bt.x, wp.y - bt.y) < 24 + bt.len * 0.35) bt.path.shift();
+  }
+
+  // boats never overlap: the one behind eases off, and any overlap is pushed apart
+  function hullPoint(b, t) { const h = b.len / 2 - b.wid / 2; return [b.x + Math.cos(b.a) * h * t, b.y + Math.sin(b.a) * h * t]; }
+  function separateBoats(dt) {
+    for (let i = 0; i < boats.length; i++) {
+      for (let j = i + 1; j < boats.length; j++) {
+        const A = boats[i], B = boats[j];
+        const far = (A.len + B.len) / 2 + 40;
+        if (Math.abs(A.x - B.x) > far || Math.abs(A.y - B.y) > far) continue;
+        let best = Infinity, pa = null, pb = null;
+        for (const ta of [-1, 0, 1]) for (const tb of [-1, 0, 1]) {
+          const qa = hullPoint(A, ta), qb = hullPoint(B, tb);
+          const d = Math.hypot(qa[0] - qb[0], qa[1] - qb[1]);
+          if (d < best) { best = d; pa = qa; pb = qb; }
+        }
+        const clear = (A.wid + B.wid) / 2 + 10;
+        // the boat that has the other ahead of it slows down
+        for (const [me, other] of [[A, B], [B, A]]) {
+          const dx = other.x - me.x, dy = other.y - me.y, L = Math.hypot(dx, dy) || 1;
+          const ahead = (dx * Math.cos(me.a) + dy * Math.sin(me.a)) / L;
+          if (ahead > 0.3 && best < clear + 30) me.v *= Math.exp(-dt * 4);
+        }
+        if (best < clear) {
+          const nx = (pa[0] - pb[0]) / (best || 1), ny = (pa[1] - pb[1]) / (best || 1);
+          const push = clear - best, wa = B.len / (A.len + B.len), wb = 1 - wa;
+          A.x += nx * push * wa; A.y += ny * push * wa;
+          B.x -= nx * push * wb; B.y -= ny * push * wb;
+        }
+      }
+    }
   }
 
   // ---------------------------------------------------------------- birds + crabs
@@ -1049,7 +1083,7 @@
     combo = 1; comboTimer = 0; runTime = 0; speedMul = 1;
     goldenTimer = 12 + Math.random() * 8;
     creatureTimer = 4; creaturesOn = false;
-    boosters = 0; boostClock = 0; fuel = 0; boosting = false; sub = 0; boostsUsed = 0;
+    cells = [0, 0, 0]; chargeIdx = -1; chargeT = 0; drainIdx = -1; boosting = false; sub = 0; boostsUsed = 0;
     while (fish.length < fishTarget()) if (!spawnFish(false)) break;
     cam.x = dragon.x; cam.y = dragon.y;
     for (const k in hudCache) delete hudCache[k];
@@ -1494,16 +1528,13 @@
     if (hudCache.comboShow !== showCombo) { hudCache.comboShow = showCombo; el.combo.hidden = !showCombo; }
     if (showCombo) setText(el.comboVal, 'combo', '×' + combo);
 
-    // boosters as battery cells: [in use, draining] [full...] [charging] [empty...]
-    const fueled = fuel > 0.01;
-    const charging = boosters + (fueled ? 1 : 0) < BOOST_MAX;
-    const cells = [];
-    if (fueled) cells.push(['draining', fuel / BOOST_FUEL]);
-    for (let i = 0; i < boosters; i++) cells.push(['full', 1]);
-    if (charging) cells.push(['charging', boostClock / BOOST_EVERY]);
-    while (cells.length < BOOST_MAX) cells.push(['empty', 0]);
+    // booster cells, each in its own slot
     for (let i = 0; i < BOOST_MAX; i++) {
-      const [st, lv] = cells[i], cell = boostSlots[i];
+      const f = cells[i], cell = boostSlots[i];
+      let st, lv = f;
+      if (boosting && i === drainIdx) st = 'draining';
+      else if (i === chargeIdx) { st = 'charging'; lv = f + (1 - f) * (chargeT / BOOST_EVERY); }
+      else st = f >= 0.999 ? 'full' : f > 0.001 ? 'partial' : 'empty';
       if (hudCache['cs' + i] !== st) {
         if (st === 'full' && hudCache['cs' + i] === 'charging') { cell.classList.remove('pop'); void cell.offsetWidth; cell.classList.add('pop'); }
         hudCache['cs' + i] = st; cell.dataset.state = st;
@@ -1511,15 +1542,30 @@
       const v = lv.toFixed(3);
       if (hudCache['cv' + i] !== v) { hudCache['cv' + i] = v; cell.firstElementChild.style.transform = `scaleX(${v})`; }
     }
-    if (hudCache.boosters !== boosters) { hudCache.boosters = boosters; el.boostBadge.textContent = boosters; }
-    // the bar is only the timer to the next booster, shown until all cells are full
-    const bw = (charging ? (boostClock / BOOST_EVERY) * 100 : 100).toFixed(1) + '%';
+    const usable = cells.filter((f) => f > 0.001).length;
+    if (hudCache.usable !== usable) { hudCache.usable = usable; el.boostBadge.textContent = usable; }
+    // the bar is only the timer for the cell being recharged, shown until all cells are full
+    const charging = chargeIdx >= 0;
+    const bw = (charging ? (chargeT / BOOST_EVERY) * 100 : 100).toFixed(1) + '%';
     if (hudCache.bw !== bw) { hudCache.bw = bw; el.boostBar.style.width = bw; }
-    setText(el.boostNext, 'bnext', charging ? fmtTime(BOOST_EVERY - boostClock) : 'full');
+    setText(el.boostNext, 'bnext', charging ? fmtTime(BOOST_EVERY - chargeT) : 'full');
     const mode = boosting ? 'diving' : 'gliding';
     if (hudCache.bmode !== mode) { hudCache.bmode = mode; el.boostCard.dataset.mode = mode; el.boostStatus.textContent = boosting ? 'Diving' : 'Gliding'; }
-    const ready = boosters > 0 || fueled;
+    const ready = usable > 0;
     if (hudCache.ready !== ready) { hudCache.ready = ready; el.boostBtn.classList.toggle('empty', !ready); }
+  }
+
+  function pickChargeCell() {
+    let i = cells.findIndex((f) => f <= 0.001);
+    if (i < 0) { let lo = 2; cells.forEach((f, j) => { if (f < 0.999 && f < lo) { lo = f; i = j; } }); }
+    return i;
+  }
+  // dive from the most-used cell first (never the one being recharged, unless it's all that's left)
+  function pickDrainCell() {
+    let best = -1, lo = 2;
+    cells.forEach((f, j) => { if (f > 0.001 && j !== chargeIdx && f < lo) { lo = f; best = j; } });
+    if (best < 0) best = cells.findIndex((f) => f > 0.001);
+    return best;
   }
 
   // ================================================================ update
@@ -1528,6 +1574,7 @@
     nightK += ((store.data.settings.night ? 1 : 0) - nightK) * Math.min(1, dt * 3);
     ambientTick();
     for (const b of boats) moveBoat(b, dt);
+    separateBoats(dt);
     updateBirds(dt);
     updateCrabs(dt);
 
@@ -1537,20 +1584,23 @@
       if (ka !== null) dragon.target = ka;
       else if (window.seaDragon && window.seaDragon.bot) autopilot(dragon);
 
-      // boosters: one per minute played
-      if (boosters + (fuel > 0.01 ? 1 : 0) < BOOST_MAX) {
-        boostClock += dt;
-        if (boostClock >= BOOST_EVERY) {
-          boostClock = 0; boosters += 1;
-          showBanner('Booster collected', isTouch ? 'Hold BOOST to dive and speed up' : 'Hold SPACE to dive and speed up');
+      // recharge: empty cells first, then the most-used one; a refill always takes BOOST_EVERY seconds
+      if (chargeIdx < 0) chargeIdx = pickChargeCell();
+      if (chargeIdx >= 0) {
+        chargeT += dt;
+        if (chargeT >= BOOST_EVERY) {
+          cells[chargeIdx] = 1; chargeIdx = -1; chargeT = 0;
+          showBanner('Booster charged', isTouch ? 'Hold BOOST to dive and speed up' : 'Hold SPACE to dive and speed up');
           sfx.booster();
         }
       }
       const held = boostBtnHeld || keys.has(' ') || (window.seaDragon && window.seaDragon.botBoost);
-      if (held && fuel <= 0.01 && boosters > 0) { boosters -= 1; fuel = BOOST_FUEL; boostsUsed += 1; }
       const wasBoosting = boosting;
-      boosting = held && fuel > 0.01;
-      if (boosting) fuel = Math.max(0, fuel - dt);
+      boosting = held && cells.some((f) => f > 0.001);
+      if (boosting) {
+        if (drainIdx < 0 || cells[drainIdx] <= 0.001) { drainIdx = pickDrainCell(); if (cells[drainIdx] >= 0.999) boostsUsed += 1; }
+        cells[drainIdx] = Math.max(0, cells[drainIdx] - dt / BOOST_FUEL);
+      }
       if (boosting && !wasBoosting) { sfx.dive(); splashes.push({ x: dragon.x, y: dragon.y, t: 0, life: 0.6, r0: 8, r1: 44, w: 3 }); }
       if (!boosting && wasBoosting) { sfx.surface(); splashes.push({ x: dragon.x, y: dragon.y, t: 0, life: 0.6, r0: 8, r1: 40, w: 3 }); }
 
@@ -1573,7 +1623,8 @@
     }
 
     // dive / surface is eased, never instant
-    sub += ((boosting ? 1 : 0) - sub) * Math.min(1, dt * 5);
+    const underBoat = state === 'playing' && sub > 0.2 && dragon && (boatHit(dragon.x, dragon.y, 10) || boatHit(headTip(dragon)[0], headTip(dragon)[1], 10));
+    sub += ((boosting || underBoat ? 1 : 0) - sub) * Math.min(1, dt * 5);
     if (sub < 0.001) sub = 0;
 
     if (state === 'playing') {
@@ -2399,8 +2450,9 @@
     version: VERSION, build: BUILD,
     bot: false, botBoost: false,
     get state() { return state; },
-    get stats() { return { score, fishEaten, creaturesEaten, level, len: Math.floor(dragon.len), combo, boosters, fuel: +fuel.toFixed(2), sub: +sub.toFixed(2), creatures: creatures.length, tiles: tiles.size }; },
-    giveBooster() { boosters = Math.min(BOOST_MAX, boosters + 1); },
+    get stats() { return { score, fishEaten, creaturesEaten, level, len: Math.floor(dragon.len), combo, boosters: cells.filter((f) => f >= 0.999).length, cells: cells.map((f) => +f.toFixed(2)), chargeIdx, sub: +sub.toFixed(2), creatures: creatures.length, tiles: tiles.size }; },
+    giveBooster() { const i = cells.findIndex((f) => f < 0.999); if (i >= 0) { cells[i] = 1; if (i === chargeIdx) { chargeIdx = -1; chargeT = 0; } } },
+    get underBoatTest() { return { sub }; },
     spawnBigFish() { spawnBigFish(); },
     get boats() { return boats.map((b) => ({ kind: b.kind, x: Math.round(b.x), y: Math.round(b.y), v: Math.round(b.v), path: b.path.length, wait: +b.wait.toFixed(1) })); },
     get world() { return { nav: nav.length, lighthouses: lighthouses.length, birds: birds.length, crabs: crabs.length }; },

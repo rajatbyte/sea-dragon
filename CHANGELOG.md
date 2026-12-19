@@ -3,6 +3,14 @@
 All notable changes to Sea Dragon. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for big game changes, MINOR for new features, PATCH for fixes.
 
+## [1.4.1] - 2026-12-19
+
+- Booster slots are back to the lightning-bolt style, now with fill levels
+- Recharging fills empty slots first, then the most-used one, and a refill always takes the full 15 seconds however much was used
+- Diving uses the most-used slot first
+- Boats keep their distance: the one behind slows down and they never overlap; two boats no longer moor at the same spot
+- Diving under a boat is safe, and the dragon stays down until it is clear of the hull before surfacing
+
 ## [1.4.0] - 2026-12-19
 
 - Boosters shown as battery cells that charge up and drain while diving; the bar under them is only the timer to the next booster and stays until all cells are full
