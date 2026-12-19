@@ -59,7 +59,7 @@
     </div>
 
     <div class="hint desktop-only"><span class="key">ARROWS</span> swim · <span class="key">SPACE</span> hold to dash · <span class="key">S</span> speed · <span class="key">ESC</span> pause</div>
-    <button class="dash-btn touch-only empty" id="boostBtn" type="button" aria-label="Boost: hold to dive"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg><span>BOOST</span><b class="badge" id="boostBadge">0</b></button>
+    <button class="dash-btn touch-only empty" id="boostBtn" type="button" aria-label="Boost: hold to dive, or double tap anywhere"><svg class="boost-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="46"/><circle class="ring-fill" id="boostRing" cx="50" cy="50" r="46"/></svg><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg><span>BOOST</span><b class="badge" id="boostBadge">0</b></button>
     <div class="banner" id="banner" aria-live="polite"></div>
   </section>
 
@@ -108,7 +108,7 @@
         <div class="meta-row">
           <span>Best on <span id="menuDiff">Tides</span>: <b class="gold" id="menuBest">0</b></span>
           <span class="desktop-only">Arrows swim · Space dash · S speed</span>
-          <span class="touch-only">Drag to swim · hold BOOST</span>
+          <span class="touch-only">Drag to swim · hold BOOST or double tap</span>
         </div>
         <details class="records" id="records">
           <summary>Your records</summary>

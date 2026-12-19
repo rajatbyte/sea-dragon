@@ -202,7 +202,14 @@ body.touch .desktop-only { display: none !important; }
 .dash-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; fill: #fff; font-size: 14px; }
 .dash-btn.held { transform: translateY(3px); box-shadow: 0 2px 0 var(--coral-dark); background: #0e8f95; }
 .dash-btn.empty { opacity: 0.5; filter: grayscale(0.6); }
+.boost-ring { position: absolute; inset: -9px; width: calc(100% + 18px); height: calc(100% + 18px); transform: rotate(-90deg); pointer-events: none; overflow: visible; }
+.boost-ring circle { fill: none; stroke-width: 5; }
+.ring-track { stroke: rgba(8, 52, 66, 0.55); }
+.ring-fill { stroke: var(--gold); stroke-linecap: round; stroke-dasharray: 289.03; stroke-dashoffset: 289.03; transition: stroke-dashoffset 0.12s linear; }
+.dash-btn.charged .ring-fill { stroke: #ffe48a; }
+.dash-btn.held .ring-fill { stroke: var(--shallow); }
 .dash-btn .badge {
+  z-index: 1;
   position: absolute; top: -4px; right: -4px;
   min-width: 26px; height: 26px; border-radius: 13px;
   background: var(--gold); color: #5a3200;
@@ -369,6 +376,13 @@ body.night .kicker { color: #d7e3ff; }
 @keyframes pop { from { transform: scale(0.8); } to { transform: scale(1); } }
 
 /* ---------- touch / small screens ---------- */
+/* phones: the boost button (left) carries the timer ring and count, so the boost card is hidden */
+body.touch .boost-card { display: none; }
+body.touch .dash-btn { right: auto; left: calc(var(--sal) + 30px); bottom: calc(var(--sab) + 34px); }
+body.touch .dash-btn.empty { opacity: 1; filter: none; background: rgba(40, 70, 82, 0.9); box-shadow: 0 5px 0 rgba(8, 40, 50, 0.9); }
+body.touch .dash-btn.empty > svg:not(.boost-ring), body.touch .dash-btn.empty span { opacity: 0.6; }
+body.touch .hud-bottom-left { left: auto; right: calc(var(--sar) + 16px); bottom: calc(var(--sab) + 40px); }
+
 body.touch .minimap-card {
   bottom: auto;
   top: calc(var(--sat) + 74px);

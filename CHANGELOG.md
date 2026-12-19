@@ -3,6 +3,13 @@
 All notable changes to Sea Dragon. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for big game changes, MINOR for new features, PATCH for fixes.
 
+## [1.4.2] - 2026-12-19
+
+- Seabirds fly by day only and fade away at night
+- Day soundscape now has seabirds alongside the waves: gull cries, laughing gulls and tern calls
+- Phones: the BOOST button moves to the bottom left; its border is the 15-second recharge ring and the badge shows how many boosters you have, so the separate boost card is hidden
+- Phones: double tap anywhere to boost as well; keep the second tap held to keep diving (a quick double tap gives a short burst)
+
 ## [1.4.1] - 2026-12-19
 
 - Booster slots are back to the lightning-bolt style, now with fill levels

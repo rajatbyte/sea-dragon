@@ -17,7 +17,7 @@ npx serve .
 | | Desktop | Mobile |
 |---|---|---|
 | Swim | Arrow keys | Press anywhere and drag |
-| Boost (dive) | Hold Space | Hold BOOST |
+| Boost (dive) | Hold Space | Hold BOOST, or double tap anywhere |
 | Swim speed 1× / 2× / 3× | S | Speed button |
 | Pause | Esc | Pause button |
 

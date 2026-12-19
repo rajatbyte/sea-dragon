@@ -129,7 +129,7 @@
     hud: $('hud'), score: $('score'), length: $('length'), levelLabel: $('levelLabel'), levelCount: $('levelCount'),
     levelBar: $('levelBar'), best: $('best'), combo: $('combo'), comboVal: $('comboVal'),
     fishCount: $('fishCount'), banner: $('banner'), stick: $('stick'), knob: $('stickKnob'),
-    boostBtn: $('boostBtn'), boostBadge: $('boostBadge'), boostBar: $('boostBar'), boostNext: $('boostNext'),
+    boostBtn: $('boostBtn'), boostRing: $('boostRing'), boostBadge: $('boostBadge'), boostBar: $('boostBar'), boostNext: $('boostNext'),
     boostCard: $('boostCard'), boostStatus: $('boostStatus'), skins: $('skins'),
     speedBtn: $('speedBtn'), speedLabel: $('speedLabel'),
     ambientToggle: $('ambientToggle'), sfxToggle: $('sfxToggle'), nightToggle: $('nightToggle'), skinName: $('skinName'),
@@ -1277,8 +1277,17 @@
   // floating joystick: press anywhere, drag to steer
   let steerPtr = null;
   const STICK_R = 46;
+  let lastTap = null, tapBoostPtr = null, tapBoostUntil = 0;
+  const DOUBLE_TAP_MS = 320, TAP_BURST = 1.2;
   canvas.addEventListener('pointerdown', (e) => {
-    if (state !== 'playing' || steerPtr) return;
+    if (state !== 'playing') return;
+    if (e.pointerType !== 'mouse') {
+      const now = performance.now();
+      if (lastTap && now - lastTap.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 70) {
+        tapBoostPtr = e.pointerId; tapBoostUntil = clock + TAP_BURST; lastTap = null;
+      } else lastTap = { t: now, x: e.clientX, y: e.clientY };
+    }
+    if (steerPtr) return;
     initAudio();
     steerPtr = { id: e.pointerId, ox: e.clientX, oy: e.clientY };
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -1304,6 +1313,8 @@
     el.knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
   });
   function endSteer(e) {
+    if (e && e.pointerId === tapBoostPtr) tapBoostPtr = null;
+    if (!e) tapBoostPtr = null;
     if (e && steerPtr && e.pointerId !== steerPtr.id) return;
     steerPtr = null;
     el.stick.hidden = true;
@@ -1440,9 +1451,23 @@
     o.connect(g); g.connect(amb.master);
     o.start(t); o.stop(t + dur + 0.02);
   }
+  // seabirds (day): gull cries, a laughing gull series and quick tern calls
   const gulls = () => {
-    const n = 2 + Math.floor(Math.random() * 3), f = 1350 + Math.random() * 300;
-    for (let i = 0; i < n; i++) { ambTone(f, f * 0.7, 0.22, 'triangle', 0.03, i * 0.3); ambTone(f * 1.1, f * 0.8, 0.12, 'sine', 0.015, i * 0.3 + 0.02); }
+    const n = 1 + Math.floor(Math.random() * 3), f = 1250 + Math.random() * 350, vol = 0.025 + Math.random() * 0.02;
+    for (let i = 0; i < n; i++) {
+      const d = i * (0.42 + Math.random() * 0.15);
+      ambTone(f * 0.8, f * 1.15, 0.08, 'triangle', vol, d);
+      ambTone(f * 1.15, f * 0.72, 0.28, 'triangle', vol, d + 0.08);
+      ambTone(f * 2.3, f * 1.5, 0.2, 'sine', vol * 0.3, d + 0.09);
+    }
+  };
+  const laughingGull = () => {
+    const f = 1100 + Math.random() * 200;
+    for (let i = 0; i < 5; i++) ambTone(f * (1 - i * 0.04), f * 0.8 * (1 - i * 0.04), 0.13, 'triangle', 0.022, i * 0.17);
+  };
+  const terns = () => {
+    const f = 2600 + Math.random() * 500, n = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) ambTone(f, f * 1.25, 0.06, 'sine', 0.016, i * 0.14);
   };
   const crickets = () => {
     const f = 4200 + Math.random() * 700, n = 3 + Math.floor(Math.random() * 3);
@@ -1459,7 +1484,8 @@
     const now = actx.currentTime;
     if (now > amb.nextWave - 1) amb.nextWave = scheduleWave(Math.max(amb.nextWave, now));
     if (!store.data.settings.night) {
-      if (now > amb.nextCall) { gulls(); amb.nextCall = now + 7 + Math.random() * 12; }
+      if (now > amb.nextCall) { if (Math.random() < 0.75) gulls(); else laughingGull(); amb.nextCall = now + 4 + Math.random() * 7; }
+      if (now > amb.nextCricket) { terns(); amb.nextCricket = now + 3 + Math.random() * 6; }
     } else {
       if (now > amb.nextCricket) { crickets(); amb.nextCricket = now + 0.45 + Math.random() * 0.9; }
       if (now > amb.nextFrog) { frog(); amb.nextFrog = now + 2.5 + Math.random() * 5; }
@@ -1509,6 +1535,7 @@
 
   // ================================================================ HUD
   const hudCache = {};
+  const RING_LEN = 2 * Math.PI * 46;
   function setText(node, key, v) {
     if (hudCache[key] === v) return;
     hudCache[key] = v;
@@ -1547,7 +1574,11 @@
     // the bar is only the timer for the cell being recharged, shown until all cells are full
     const charging = chargeIdx >= 0;
     const bw = (charging ? (chargeT / BOOST_EVERY) * 100 : 100).toFixed(1) + '%';
-    if (hudCache.bw !== bw) { hudCache.bw = bw; el.boostBar.style.width = bw; }
+    if (hudCache.bw !== bw) {
+      hudCache.bw = bw; el.boostBar.style.width = bw;
+      el.boostRing.style.strokeDashoffset = (RING_LEN * (1 - parseFloat(bw) / 100)).toFixed(1);
+      el.boostBtn.classList.toggle('charged', !charging);
+    }
     setText(el.boostNext, 'bnext', charging ? fmtTime(BOOST_EVERY - chargeT) : 'full');
     const mode = boosting ? 'diving' : 'gliding';
     if (hudCache.bmode !== mode) { hudCache.bmode = mode; el.boostCard.dataset.mode = mode; el.boostStatus.textContent = boosting ? 'Diving' : 'Gliding'; }
@@ -1594,7 +1625,7 @@
           sfx.booster();
         }
       }
-      const held = boostBtnHeld || keys.has(' ') || (window.seaDragon && window.seaDragon.botBoost);
+      const held = boostBtnHeld || keys.has(' ') || tapBoostPtr !== null || clock < tapBoostUntil || (window.seaDragon && window.seaDragon.botBoost);
       const wasBoosting = boosting;
       boosting = held && cells.some((f) => f > 0.001);
       if (boosting) {
@@ -1759,7 +1790,11 @@
     }
     for (const lh of lighthouses) if (inView(lh.x, lh.y, 60)) drawLighthouse(lh);
     for (const b of boats) if (inView(b.x, b.y, b.len + 120)) drawBoat(b);
-    for (const bd of birds) if (inView(bd.x, bd.y, 80)) drawBird(bd);
+    if (nightK < 0.98) {
+      ctx.globalAlpha = 1 - nightK;
+      for (const bd of birds) if (inView(bd.x, bd.y, 80)) drawBird(bd);
+      ctx.globalAlpha = 1;
+    }
 
 
     if (nightK > 0.01) drawNight(inView);
