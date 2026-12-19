@@ -31,7 +31,7 @@ npx serve .
 - At night fish become shrimp, and starfish, jellyfish and octopus become seahorses, glowing jellies and squid
 - Soft beach soundscape, and a night mode with fireflies around the islands and night sounds (toggles on the start screen)
 - Combos up to ×5 and levels that raise the tide speed
-- A booster every 15 seconds of play (hold up to 3): hold boost to dive underwater as a shadow and swim faster (and pass under boats)
+- Boost charge fills 15 seconds per cell (up to 3); each cell gives a 5-second dive, which winds the timer back 3 seconds per second: hold boost to dive underwater as a shadow and swim faster (and pass under boats)
 - 10 dragon skins with scale textures
 - Calm, Tides and Storm difficulties
 - Best scores, run history and settings saved in `localStorage`

@@ -3,6 +3,11 @@
 All notable changes to Sea Dragon. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for big game changes, MINOR for new features, PATCH for fixes.
 
+## [1.4.3] - 2026-12-19
+
+- Boosters are one charge timer: it fills 15 seconds per cell while you glide, and diving winds it back, 3 seconds per second of dive, so each full cell still gives a 5-second dive
+- The phone BOOST button ring follows the same timer, and its badge counts full cells
+
 ## [1.4.2] - 2026-12-19
 
 - Seabirds fly by day only and fade away at night
