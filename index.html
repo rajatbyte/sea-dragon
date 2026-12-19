@@ -48,10 +48,12 @@
     </div>
 
     <div class="hud-bottom-left">
-      <div class="card boost-card" id="boostCard" data-mode="next">
-        <div class="dash-head"><span class="label">BOOST</span><span class="key desktop-only">HOLD SPACE</span></div>
-        <div class="boost-slots" id="boostSlots" aria-label="Boosters"><i><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></i><i><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></i><i><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></i></div>
-        <div class="boost-meta"><div class="bar thin"><div class="bar-fill" id="boostBar"></div></div><span class="boost-next" id="boostNext">next 1:00</span></div>
+      <div class="card boost-card" id="boostCard" data-mode="gliding">
+        <div class="dash-head"><span class="label">BOOST</span><span class="boost-status" id="boostStatus">Gliding</span></div>
+        <div class="boost-slots" id="boostSlots" aria-label="Booster cells">
+          <i class="cell" data-state="empty"><b></b></i><i class="cell" data-state="empty"><b></b></i><i class="cell" data-state="empty"><b></b></i>
+        </div>
+        <div class="boost-meta"><div class="bar thin"><div class="bar-fill" id="boostBar"></div></div><span class="boost-next" id="boostNext">0:15</span></div>
       </div>
       <div class="combo" id="combo" hidden><span id="comboVal">×2</span><small>COMBO</small></div>
     </div>

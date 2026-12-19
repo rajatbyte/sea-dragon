@@ -28,10 +28,18 @@
   const STORE_KEY = 'seaDragon.records.v1';
 
   const DIFFS = {
-    calm:  { label: 'Calm',  speed: 120, turn: 3.6, islands: 15, islets: 8,  boats: 3, fish: 24 },
-    tides: { label: 'Tides', speed: 145, turn: 4.0, islands: 20, islets: 12, boats: 5, fish: 22 },
-    storm: { label: 'Storm', speed: 170, turn: 4.5, islands: 25, islets: 16, boats: 8, fish: 20 },
+    calm:  { label: 'Calm',  speed: 120, turn: 3.6, islands: 15, islets: 8,  boatSpeed: 0.85, fish: 24 },
+    tides: { label: 'Tides', speed: 145, turn: 4.0, islands: 20, islets: 12, boatSpeed: 1,    fish: 22 },
+    storm: { label: 'Storm', speed: 170, turn: 4.5, islands: 25, islets: 16, boatSpeed: 1.2,  fish: 20 },
   };
+
+  // boats: the fleet is always 3 small, 2 medium and 1 big
+  const BOAT_KINDS = {
+    small:  { len: 32, wid: 12, speed: 64, turn: 1.7 },
+    medium: { len: 50, wid: 16, speed: 44, turn: 1.0 },
+    big:    { len: 84, wid: 24, speed: 30, turn: 0.55 },
+  };
+  const FLEET = ['small', 'small', 'small', 'medium', 'medium', 'big'];
 
   // 10 scale skins
   const SKINS = [
@@ -122,7 +130,7 @@
     levelBar: $('levelBar'), best: $('best'), combo: $('combo'), comboVal: $('comboVal'),
     fishCount: $('fishCount'), banner: $('banner'), stick: $('stick'), knob: $('stickKnob'),
     boostBtn: $('boostBtn'), boostBadge: $('boostBadge'), boostBar: $('boostBar'), boostNext: $('boostNext'),
-    boostCard: $('boostCard'), skins: $('skins'),
+    boostCard: $('boostCard'), boostStatus: $('boostStatus'), skins: $('skins'),
     speedBtn: $('speedBtn'), speedLabel: $('speedLabel'),
     ambientToggle: $('ambientToggle'), sfxToggle: $('sfxToggle'), nightToggle: $('nightToggle'), skinName: $('skinName'),
     skinToggle: $('skinToggle'), skinPanel: $('skinPanel'), skinCurrent: $('skinCurrent'), skinToggleText: $('skinToggleText'),
@@ -133,6 +141,7 @@
   let dpr = 1, cssW = 0, cssH = 0, zoom = 1;
   const cam = { x: W / 2, y: H / 2 };
   let islands = [], islets = [], reefs = [], ripples = [], boats = [], edgeRocks = [];
+  let nav = [], lighthouses = [], birds = [], crabs = [];
   let fish = [], creatures = [], pops = [], splashes = [];
   let state = 'menu';            // menu | playing | paused | dying | over
   let diffKey = 'tides', diff = DIFFS.tides;
@@ -291,31 +300,24 @@
       islets.push({ x, y, rocks, bound });
     }
 
-    // boats sailing loops in open water
-    const HULLS = ['#ffffff', '#ffffff', '#ffe9c7', '#e9f4ff'];
-    const STRIPES = ['#e0541f', '#2f6fdb', '#2fbf71', '#9a6cf5', '#f5bd22'];
-    for (let tries = 0; boats.length < diff.boats && tries < 800; tries++) {
-      const R = 90 + rng() * 110, ry = 0.5 + rng() * 0.5, rot = rng() * TAU;
-      const bx = EDGE + R + 80 + rng() * (W - 2 * EDGE - 2 * R - 160);
-      const by = EDGE + R + 80 + rng() * (H - 2 * EDGE - 2 * R - 160);
-      if (Math.hypot(bx - cx, by - cy) < R + 420) continue;
-      if (boats.some((o) => Math.hypot(bx - o.cx, by - o.cy) < R + o.R + 60)) continue;
-      let ok = true;
-      for (let i = 0; i < 24 && ok; i++) {
-        const th = (i / 24) * TAU;
-        const lx = Math.cos(th) * R, ly = Math.sin(th) * R * ry;
-        const px = bx + lx * Math.cos(rot) - ly * Math.sin(rot), py = by + lx * Math.sin(rot) + ly * Math.cos(rot);
-        if (!inBounds(px, py, 50) || islandHit(px, py, 1.4) || isletHit(px, py, 50)) ok = false;
+    // sea routes, lighthouses, the boat fleet, birds and crabs
+    buildNav();
+    lighthouses = pickLighthouses(rng);
+    for (const lh of lighthouses) lh.island.palms = lh.island.palms.filter((pm) => Math.hypot(pm.x - lh.x, pm.y - lh.y) > 42);
+    for (const kind of FLEET) { const bt = makeBoat(kind, rng); if (bt) boats.push(bt); }
+    birds = [];
+    for (let i = 0; i < 7 && islands.length > 1; i++) {
+      const home = islands[Math.floor(rng() * islands.length)];
+      birds.push({ x: home.x + (rng() - 0.5) * 80, y: home.y + (rng() - 0.5) * 80, a: rng() * TAU, to: home, circling: 2 + rng() * 5, orbit: rng() < 0.5 ? 1 : -1, flap: rng() * TAU, size: 0.8 + rng() * 0.5 });
+    }
+    crabs = [];
+    for (const is of islands) {
+      if (is.kind !== 'isle' || rng() < 0.3) continue;
+      const n = 1 + Math.floor(rng() * 3);
+      for (let i = 0; i < n; i++) {
+        const shy = rng() < 0.65;
+        crabs.push({ is, ang: rng() * TAU, shy, e: shy ? 0 : 1, ph: rng() * TAU, moving: 0, size: 0.85 + rng() * 0.4 });
       }
-      if (!ok) continue;
-      const dir = rng() < 0.5 ? 1 : -1;
-      const b = {
-        cx: bx, cy: by, R, ry, rot, th: rng() * TAU, w: dir * (26 + rng() * 16) / R,
-        len: 44 + rng() * 14, wid: 16, x: 0, y: 0, a: 0,
-        hull: HULLS[Math.floor(rng() * HULLS.length)], stripe: STRIPES[Math.floor(rng() * STRIPES.length)],
-      };
-      boats.push(b);
-      moveBoat(b, 0);
     }
 
     // decorations
@@ -347,14 +349,183 @@
     needsRender = true;
   }
 
-  function moveBoat(b, dt) {
-    b.th += b.w * dt;
-    const lx = Math.cos(b.th) * b.R, ly = Math.sin(b.th) * b.R * b.ry;
-    const cr = Math.cos(b.rot), sr = Math.sin(b.rot);
-    b.x = b.cx + lx * cr - ly * sr;
-    b.y = b.cy + lx * sr + ly * cr;
-    const tx = -Math.sin(b.th) * b.R * Math.sign(b.w), ty = Math.cos(b.th) * b.R * b.ry * Math.sign(b.w);
-    b.a = Math.atan2(tx * sr + ty * cr, tx * cr - ty * sr);
+  // ---------------------------------------------------------------- sea routes
+  // waypoints ring every island; boats travel along clear straight hops between them
+  function segClear(ax, ay, bx, by, pad) {
+    const L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(L / 22));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+      if (!inBounds(x, y, 40) || islandHit(x, y, 1.3) || isletHit(x, y, pad)) return false;
+    }
+    return true;
+  }
+  function buildNav() {
+    nav = [];
+    islands.forEach((is, idx) => {
+      is.nodes = [];
+      for (let i = 0; i < 8; i++) {
+        const p = localToWorld(is, (i / 8) * TAU, 1.75);
+        if (inBounds(p[0], p[1], 50) && !islandHit(p[0], p[1], 1.35) && !isletHit(p[0], p[1], 30)) { is.nodes.push(nav.length); nav.push({ x: p[0], y: p[1], is: idx, nb: [] }); }
+      }
+    });
+    for (let y = EDGE + 200; y < H - EDGE - 100; y += 400) {
+      for (let x = EDGE + 200; x < W - EDGE - 100; x += 400) {
+        if (!islandHit(x, y, 1.6) && !isletHit(x, y, 60)) nav.push({ x, y, is: -1, nb: [] });
+      }
+    }
+    for (let i = 0; i < nav.length; i++) {
+      for (let j = i + 1; j < nav.length; j++) {
+        const na = nav[i], nb = nav[j], d = Math.hypot(na.x - nb.x, na.y - nb.y);
+        if (d > 520 || !segClear(na.x, na.y, nb.x, nb.y, 30)) continue;
+        na.nb.push({ j, d }); nb.nb.push({ j: i, d });
+      }
+    }
+  }
+  // shortest route with a little randomness, so boats don't all take the same lane
+  function route(from, to) {
+    const n = nav.length, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+    dist[from] = 0;
+    for (;;) {
+      let u = -1, best = Infinity;
+      for (let i = 0; i < n; i++) if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+      if (u < 0 || u === to) break;
+      done[u] = 1;
+      for (const e of nav[u].nb) {
+        const nd = dist[u] + e.d * (0.8 + Math.random() * 0.5);
+        if (nd < dist[e.j]) { dist[e.j] = nd; prev[e.j] = u; }
+      }
+    }
+    if (!isFinite(dist[to])) return null;
+    const path = [];
+    for (let v = to; v !== -1; v = prev[v]) path.unshift(v);
+    return path;
+  }
+  function pickLighthouses(rng) {
+    const big = islands.filter((is) => is.kind === 'isle' && is.r > 75 && is.nodes.length);
+    if (big.length < 2) return [];
+    let pair = null, bd = -1;
+    for (const ia of big) for (const ib of big) {
+      if (ia === ib) continue;
+      const d = Math.hypot(ia.x - ib.x, ia.y - ib.y);
+      if (d > bd) { bd = d; pair = [ia, ib]; }
+    }
+    return pair.map((is) => {
+      const p = localToWorld(is, rng() * TAU, 0.86);
+      return { island: is, x: p[0], y: p[1], ph: rng() * TAU };
+    });
+  }
+
+  // ---------------------------------------------------------------- boats
+  const HULLS = ['#ffffff', '#ffffff', '#ffe9c7', '#e9f4ff'];
+  const STRIPES = ['#e0541f', '#2f6fdb', '#2fbf71', '#9a6cf5', '#f5bd22'];
+  function makeBoat(kind, rng) {
+    const K = BOAT_KINDS[kind];
+    for (let t = 0; t < 80; t++) {
+      const is = kind === 'big' && lighthouses.length ? lighthouses[0].island : islands[Math.floor(rng() * islands.length)];
+      if (!is || !is.nodes.length) continue;
+      const ni = is.nodes[Math.floor(rng() * is.nodes.length)], nd = nav[ni];
+      if (Math.hypot(nd.x - W / 2, nd.y - H / 2) < 450) continue;
+      if (boats.some((o) => Math.hypot(o.x - nd.x, o.y - nd.y) < 120)) continue;
+      const bt = {
+        kind, len: K.len, wid: K.wid, turn: K.turn, speed: K.speed * diff.boatSpeed * (0.85 + rng() * 0.3),
+        x: nd.x, y: nd.y, a: rng() * TAU, v: 0, node: ni, dest: ni, path: [], wait: rng() * 3, leg: 1,
+        hull: HULLS[Math.floor(rng() * HULLS.length)], stripe: STRIPES[Math.floor(rng() * STRIPES.length)],
+        funnel: STRIPES[Math.floor(rng() * STRIPES.length)],
+      };
+      return bt;
+    }
+    return null;
+  }
+  function planBoat(bt) {
+    let stops;
+    const cur = nav[bt.node] ? nav[bt.node].is : -1;
+    if (bt.kind === 'big' && lighthouses.length === 2) {
+      // lighthouse to lighthouse, wandering past one or two other islands
+      const target = lighthouses[bt.leg % 2].island;
+      const others = islands.filter((is) => is.nodes.length && is !== target && islands.indexOf(is) !== cur);
+      stops = [];
+      const n = 1 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < n && others.length; i++) stops.push(others.splice(Math.floor(Math.random() * others.length), 1)[0]);
+      stops.push(target);
+    } else {
+      const others = islands.filter((is, i) => is.nodes.length && i !== cur);
+      if (!others.length) return;
+      stops = [others[Math.floor(Math.random() * others.length)]];
+    }
+    let at = bt.node, path = [];
+    for (const is of stops) {
+      const tgt = is.nodes[Math.floor(Math.random() * is.nodes.length)];
+      const r = route(at, tgt);
+      if (!r) continue;
+      path = path.concat(path.length ? r.slice(1) : r);
+      at = tgt;
+    }
+    bt.path = path.slice(1).map((i) => nav[i]);
+    bt.dest = at;
+    if (!bt.path.length) bt.wait = 2;
+  }
+  function moveBoat(bt, dt) {
+    if (bt.wait > 0) {
+      bt.wait -= dt;
+      bt.v = Math.max(0, bt.v - bt.speed * dt);
+      bt.x += Math.cos(bt.a) * bt.v * dt; bt.y += Math.sin(bt.a) * bt.v * dt;
+      if (bt.wait <= 0) planBoat(bt);
+      return;
+    }
+    if (!bt.path.length) {
+      bt.node = bt.dest;
+      bt.wait = 2 + Math.random() * 4;
+      if (bt.kind === 'big') bt.leg += 1;
+      return;
+    }
+    const wp = bt.path[0];
+    const da = wrapAngle(Math.atan2(wp.y - bt.y, wp.x - bt.x) - bt.a);
+    bt.a = wrapAngle(bt.a + clamp(da, -bt.turn * dt, bt.turn * dt));
+    const want = bt.speed * (0.4 + 0.6 * Math.max(0, Math.cos(da)));
+    bt.v += (want - bt.v) * Math.min(1, dt * 1.5);
+    bt.x += Math.cos(bt.a) * bt.v * dt; bt.y += Math.sin(bt.a) * bt.v * dt;
+    if (Math.hypot(wp.x - bt.x, wp.y - bt.y) < 24 + bt.len * 0.35) bt.path.shift();
+  }
+
+  // ---------------------------------------------------------------- birds + crabs
+  function updateBirds(dt) {
+    for (const bd of birds) {
+      bd.flap += dt * (bd.circling > 0 ? 7 : 11);
+      if (bd.circling > 0) {
+        bd.circling -= dt;
+        const r = Math.max(50, bd.to.r * 0.8);
+        bd.a += bd.orbit * (62 / r) * dt;
+        bd.x += Math.cos(bd.a) * 62 * dt; bd.y += Math.sin(bd.a) * 62 * dt;
+        // drift back towards the island centre so the circle stays over it
+        bd.x += (bd.to.x - bd.x) * 0.15 * dt; bd.y += (bd.to.y - bd.y) * 0.15 * dt;
+        if (bd.circling <= 0) {
+          const others = islands.filter((is) => is !== bd.to);
+          bd.to = others[Math.floor(Math.random() * others.length)] || bd.to;
+        }
+      } else {
+        const want = Math.atan2(bd.to.y - bd.y, bd.to.x - bd.x) + Math.sin(clock * 0.8 + bd.flap * 0.05) * 0.25;
+        bd.a = wrapAngle(bd.a + clamp(wrapAngle(want - bd.a), -1.6 * dt, 1.6 * dt));
+        bd.x += Math.cos(bd.a) * 85 * dt; bd.y += Math.sin(bd.a) * 85 * dt;
+        if (Math.hypot(bd.to.x - bd.x, bd.to.y - bd.y) < Math.max(60, bd.to.r * 0.7)) { bd.circling = 4 + Math.random() * 7; bd.orbit = Math.random() < 0.5 ? 1 : -1; }
+      }
+    }
+  }
+  const crabPos = (cb) => localToWorld(cb.is, cb.ang, cb.shy ? 1.22 - 0.34 * cb.e : 0.9 + 0.04 * Math.sin(clock * 0.4 + cb.ph));
+  function updateCrabs(dt) {
+    for (const cb of crabs) {
+      if (cb.shy) {
+        const p = crabPos(cb);
+        const near = dragon && dist2(dragon.x, dragon.y, p[0], p[1]) < 280 * 280;
+        const target = near ? 1 : 0;
+        const step = clamp(target - cb.e, -0.55 * dt, 0.55 * dt);
+        cb.e += step;
+        cb.moving = Math.abs(step) > 0.0001 ? 1 : Math.max(0, cb.moving - dt * 3);
+      } else {
+        const s = Math.sin(clock * 0.35 + cb.ph);
+        cb.ang += s * 0.025 * dt;
+        cb.moving = Math.abs(s) > 0.6 ? 1 : Math.max(0, cb.moving - dt * 3);
+      }
+    }
   }
 
   // ================================================================ background tiles
@@ -499,6 +670,10 @@
     for (const is of islands) { outlinePath(c, is, 1); c.fill(); }
     c.fillStyle = '#6f6a63';
     for (const it of islets) { c.beginPath(); c.arc(it.x, it.y, Math.max(it.bound, 22), 0, TAU); c.fill(); }
+    for (const lh of lighthouses) {
+      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(lh.x, lh.y, 34, 0, TAU); c.fill();
+      c.fillStyle = '#e0541f'; c.beginPath(); c.arc(lh.x, lh.y, 18, 0, TAU); c.fill();
+    }
   }
   function drawMinimap() {
     if (!mm.width) return;
@@ -513,7 +688,7 @@
     mctx.strokeRect(cam.x - vw / 2, cam.y - vh / 2, vw, vh);
     mctx.setLineDash([]);
     mctx.fillStyle = '#ffffff';
-    for (const b of boats) { mctx.beginPath(); mctx.arc(b.x, b.y, 3 * u, 0, TAU); mctx.fill(); }
+    for (const b of boats) { mctx.beginPath(); mctx.arc(b.x, b.y, (b.kind === 'big' ? 4.5 : b.kind === 'medium' ? 3.2 : 2.4) * u, 0, TAU); mctx.fill(); }
     for (const f of fish) {
       mctx.fillStyle = f.golden || f.big ? C.gold : C.fish;
       mctx.beginPath(); mctx.arc(f.x, f.y, (f.big ? 5.5 : f.golden ? 3.4 : 2.2) * u, 0, TAU); mctx.fill();
@@ -1319,20 +1494,30 @@
     if (hudCache.comboShow !== showCombo) { hudCache.comboShow = showCombo; el.combo.hidden = !showCombo; }
     if (showCombo) setText(el.comboVal, 'combo', '×' + combo);
 
-    // boosters
-    if (hudCache.boosters !== boosters) {
-      hudCache.boosters = boosters;
-      boostSlots.forEach((s, i) => s.classList.toggle('on', i < boosters));
-      el.boostBadge.textContent = boosters;
-    }
+    // boosters as battery cells: [in use, draining] [full...] [charging] [empty...]
     const fueled = fuel > 0.01;
-    const barW = fueled ? (fuel / BOOST_FUEL) : (boosters >= BOOST_MAX ? 1 : boostClock / BOOST_EVERY);
-    const bw = (barW * 100).toFixed(1) + '%';
+    const charging = boosters + (fueled ? 1 : 0) < BOOST_MAX;
+    const cells = [];
+    if (fueled) cells.push(['draining', fuel / BOOST_FUEL]);
+    for (let i = 0; i < boosters; i++) cells.push(['full', 1]);
+    if (charging) cells.push(['charging', boostClock / BOOST_EVERY]);
+    while (cells.length < BOOST_MAX) cells.push(['empty', 0]);
+    for (let i = 0; i < BOOST_MAX; i++) {
+      const [st, lv] = cells[i], cell = boostSlots[i];
+      if (hudCache['cs' + i] !== st) {
+        if (st === 'full' && hudCache['cs' + i] === 'charging') { cell.classList.remove('pop'); void cell.offsetWidth; cell.classList.add('pop'); }
+        hudCache['cs' + i] = st; cell.dataset.state = st;
+      }
+      const v = lv.toFixed(3);
+      if (hudCache['cv' + i] !== v) { hudCache['cv' + i] = v; cell.firstElementChild.style.transform = `scaleX(${v})`; }
+    }
+    if (hudCache.boosters !== boosters) { hudCache.boosters = boosters; el.boostBadge.textContent = boosters; }
+    // the bar is only the timer to the next booster, shown until all cells are full
+    const bw = (charging ? (boostClock / BOOST_EVERY) * 100 : 100).toFixed(1) + '%';
     if (hudCache.bw !== bw) { hudCache.bw = bw; el.boostBar.style.width = bw; }
-    const mode = boosting ? 'diving' : fueled ? 'fuel' : 'next';
-    if (hudCache.bmode !== mode) { hudCache.bmode = mode; el.boostCard.dataset.mode = mode; }
-    const label = boosting ? 'diving' : fueled ? 'boost left' : boosters >= BOOST_MAX ? 'full' : 'next ' + fmtTime(BOOST_EVERY - boostClock);
-    setText(el.boostNext, 'bnext', label);
+    setText(el.boostNext, 'bnext', charging ? fmtTime(BOOST_EVERY - boostClock) : 'full');
+    const mode = boosting ? 'diving' : 'gliding';
+    if (hudCache.bmode !== mode) { hudCache.bmode = mode; el.boostCard.dataset.mode = mode; el.boostStatus.textContent = boosting ? 'Diving' : 'Gliding'; }
     const ready = boosters > 0 || fueled;
     if (hudCache.ready !== ready) { hudCache.ready = ready; el.boostBtn.classList.toggle('empty', !ready); }
   }
@@ -1343,6 +1528,8 @@
     nightK += ((store.data.settings.night ? 1 : 0) - nightK) * Math.min(1, dt * 3);
     ambientTick();
     for (const b of boats) moveBoat(b, dt);
+    updateBirds(dt);
+    updateCrabs(dt);
 
     if (state === 'playing') {
       runTime += dt;
@@ -1351,7 +1538,7 @@
       else if (window.seaDragon && window.seaDragon.bot) autopilot(dragon);
 
       // boosters: one per minute played
-      if (boosters < BOOST_MAX) {
+      if (boosters + (fuel > 0.01 ? 1 : 0) < BOOST_MAX) {
         boostClock += dt;
         if (boostClock >= BOOST_EVERY) {
           boostClock = 0; boosters += 1;
@@ -1497,6 +1684,7 @@
     const inView = (x, y, r) => x + r > vx && x - r < vx + vw && y + r > vy && y - r < vy + vh;
 
     drawWaves(inView);
+    for (const cb of crabs) if (inView(cb.is.x, cb.is.y, cb.is.bound * 1.5)) drawCrab(cb);
     drawRipples(vx, vy, vw, vh);
 
     for (const p of splashes) {
@@ -1518,7 +1706,9 @@
       drawDragon(dragon);
       ctx.globalAlpha = 1;
     }
-    for (const b of boats) if (inView(b.x, b.y, 80)) drawBoat(b);
+    for (const lh of lighthouses) if (inView(lh.x, lh.y, 60)) drawLighthouse(lh);
+    for (const b of boats) if (inView(b.x, b.y, b.len + 120)) drawBoat(b);
+    for (const bd of birds) if (inView(bd.x, bd.y, 80)) drawBird(bd);
 
 
     if (nightK > 0.01) drawNight(inView);
@@ -1588,8 +1778,9 @@
     for (const b of boats) {
       if (!inView(b.x, b.y, 90)) continue;
       const ca = Math.cos(b.a), sa = Math.sin(b.a);
-      glow('#ffcf73', b.x + ca * b.len * 0.4, b.y + sa * b.len * 0.4, 34, 0.7 * k);
-      glow('#ffcf73', b.x - ca * b.len * 0.35, b.y - sa * b.len * 0.35, 20, 0.45 * k);
+      glow('#ffcf73', b.x + ca * b.len * 0.4, b.y + sa * b.len * 0.4, 18 + b.len * 0.35, 0.7 * k);
+      glow('#ffcf73', b.x - ca * b.len * 0.35, b.y - sa * b.len * 0.35, 12 + b.len * 0.2, 0.45 * k);
+      if (b.kind === 'big') glow('#ffe3a0', b.x, b.y, 40, 0.35 * k);
     }
     if (dragon && sub < 0.9) glow(skin.fin, dragon.x + Math.cos(dragon.angle) * 8, dragon.y + Math.sin(dragon.angle) * 8, 36, 0.28 * (1 - sub) * k);
 
@@ -1606,6 +1797,20 @@
         ctx.fillStyle = '#f6ffd0';
         ctx.fillRect(p[0] - 1.2, p[1] - 1.2, 2.4, 2.4);
       }
+    }
+    // lighthouses: a rotating double beam and a flashing lamp
+    for (const lh of lighthouses) {
+      if (!inView(lh.x, lh.y, 620)) continue;
+      const base = clock * 0.75 + lh.ph;
+      for (const s of [0, Math.PI]) {
+        const a = base + s;
+        const gr = ctx.createRadialGradient(lh.x, lh.y, 8, lh.x, lh.y, 580);
+        gr.addColorStop(0, 'rgba(255,246,205,0.45)'); gr.addColorStop(0.5, 'rgba(255,246,205,0.14)'); gr.addColorStop(1, 'rgba(255,246,205,0)');
+        ctx.globalAlpha = k; ctx.fillStyle = gr;
+        ctx.beginPath(); ctx.moveTo(lh.x, lh.y); ctx.arc(lh.x, lh.y, 580, a - 0.13, a + 0.13); ctx.closePath(); ctx.fill();
+      }
+      const flash = Math.pow(Math.max(0, Math.cos((base % Math.PI) * 2)), 6);
+      glow('#fff4c8', lh.x, lh.y, 34 + 46 * flash, (0.55 + 0.45 * flash) * k);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -1666,30 +1871,115 @@
   }
 
   function drawBoat(b) {
+    const L = b.len, hw = b.wid / 2, sp = b.v / Math.max(1, b.speed);
     ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a);
-    const L = b.len, hw = b.wid / 2;
-    ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round';
-    for (let i = 0; i < 3; i++) {
-      const p = (clock * 1.2 + i / 3) % 1;
-      ctx.globalAlpha = (1 - p) * 0.5; ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-L / 2 - p * 40, -hw - p * 16); ctx.lineTo(-L / 2 + 2, -hw + 3);
-      ctx.moveTo(-L / 2 - p * 40, hw + p * 16); ctx.lineTo(-L / 2 + 2, hw - 3);
-      ctx.stroke();
+    // wake: longer and wider for bigger, faster boats, fading when the boat slows
+    if (sp > 0.05) {
+      const wl = L * 1.1 + b.v * 0.9, ws = hw + L * 0.35;
+      ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round';
+      for (let i = 0; i < 4; i++) {
+        const p = (clock * (0.6 + sp * 0.8) + i / 4) % 1;
+        ctx.globalAlpha = (1 - p) * 0.55 * sp; ctx.lineWidth = 1.5 + L / 40;
+        ctx.beginPath();
+        ctx.moveTo(-L / 2 - p * wl, -hw - p * ws); ctx.lineTo(-L / 2 + 4, -hw + 2);
+        ctx.moveTo(-L / 2 - p * wl, hw + p * ws); ctx.lineTo(-L / 2 + 4, hw - 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 0.16 * sp; ctx.lineWidth = hw * 0.9;
+      ctx.beginPath(); ctx.moveTo(-L / 2, 0); ctx.lineTo(-L / 2 - wl * 0.35, 0); ctx.stroke();
+      ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 1;
     ctx.fillStyle = 'rgba(4,58,68,0.28)';
-    ctx.beginPath(); ctx.ellipse(6, 8, L / 2, hw + 1, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(6 + L * 0.05, 8 + L * 0.05, L / 2, hw + 1, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = b.hull;
     ctx.beginPath();
-    ctx.moveTo(-L / 2, -hw); ctx.lineTo(L / 2 - 12, -hw);
-    ctx.quadraticCurveTo(L / 2 + 6, 0, L / 2 - 12, hw);
-    ctx.lineTo(-L / 2, hw); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = b.stripe; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.moveTo(-L / 2 + 2, -hw + 2); ctx.lineTo(L / 2 - 12, -hw + 2); ctx.moveTo(-L / 2 + 2, hw - 2); ctx.lineTo(L / 2 - 12, hw - 2); ctx.stroke();
-    ctx.fillStyle = '#cfd8dc'; ctx.fillRect(-L / 2 + 8, -hw + 4, L * 0.38, hw * 2 - 8);
-    ctx.fillStyle = '#8fa4ad'; ctx.fillRect(-L / 2 + 10, -hw + 6, L * 0.12, hw * 2 - 12);
+    if (b.kind === 'small') {
+      ctx.moveTo(-L / 2, -hw); ctx.lineTo(L * 0.15, -hw); ctx.quadraticCurveTo(L * 0.45, -hw * 0.6, L / 2 + 2, 0);
+      ctx.quadraticCurveTo(L * 0.45, hw * 0.6, L * 0.15, hw); ctx.lineTo(-L / 2, hw); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = b.stripe; ctx.fillRect(-L / 2, -hw, L * 0.18, hw * 2);
+      ctx.fillStyle = 'rgba(120,190,220,0.9)'; ctx.beginPath(); ctx.moveTo(L * 0.05, -hw + 2); ctx.quadraticCurveTo(L * 0.18, 0, L * 0.05, hw - 2); ctx.lineTo(0, hw - 2); ctx.lineTo(0, -hw + 2); ctx.fill();
+      ctx.fillStyle = '#3b4650'; ctx.fillRect(-L / 2 - 5, -3, 6, 6);
+    } else if (b.kind === 'medium') {
+      ctx.moveTo(-L / 2, -hw); ctx.lineTo(L / 2 - 12, -hw); ctx.quadraticCurveTo(L / 2 + 6, 0, L / 2 - 12, hw); ctx.lineTo(-L / 2, hw); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = b.stripe; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-L / 2 + 2, -hw + 2); ctx.lineTo(L / 2 - 12, -hw + 2); ctx.moveTo(-L / 2 + 2, hw - 2); ctx.lineTo(L / 2 - 12, hw - 2); ctx.stroke();
+      ctx.fillStyle = '#cfd8dc'; ctx.fillRect(-L / 2 + 8, -hw + 4, L * 0.38, hw * 2 - 8);
+      ctx.fillStyle = '#8fa4ad'; ctx.fillRect(-L / 2 + 10, -hw + 6, L * 0.12, hw * 2 - 12);
+    } else {
+      ctx.moveTo(-L / 2 + 6, -hw); ctx.lineTo(L / 2 - 18, -hw); ctx.quadraticCurveTo(L / 2 + 8, -hw * 0.2, L / 2 + 4, 0);
+      ctx.quadraticCurveTo(L / 2 + 8, hw * 0.2, L / 2 - 18, hw); ctx.lineTo(-L / 2 + 6, hw); ctx.quadraticCurveTo(-L / 2 - 4, 0, -L / 2 + 6, -hw); ctx.fill();
+      ctx.fillStyle = '#26333b'; ctx.fillRect(-L / 2 + 4, -hw, L - 20, 3); ctx.fillRect(-L / 2 + 4, hw - 3, L - 20, 3);
+      ctx.fillStyle = '#e8eef1'; ctx.fillRect(-L * 0.36, -hw + 5, L * 0.55, hw * 2 - 10);
+      ctx.fillStyle = '#cbd6dc'; ctx.fillRect(-L * 0.3, -hw + 8, L * 0.38, hw * 2 - 16);
+      ctx.fillStyle = b.funnel; ctx.beginPath(); ctx.arc(-L * 0.2, 0, 5, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#26333b'; ctx.beginPath(); ctx.arc(-L * 0.2, 0, 2.5, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ff8a3d'; ctx.fillRect(-L * 0.05, -hw + 1.5, 10, 3); ctx.fillRect(-L * 0.05, hw - 4.5, 10, 3);
+    }
     ctx.restore();
+  }
+
+  function drawLighthouse(lh) {
+    const night = nightK > 0.5;
+    ctx.save(); ctx.translate(lh.x, lh.y); ctx.scale(1.6, 1.6);
+    ctx.fillStyle = 'rgba(30,60,50,0.3)'; ctx.beginPath(); ctx.ellipse(9, 12, 15, 13, 0.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#9c968c'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#b9b2a6'; ctx.beginPath(); ctx.arc(-1.5, -1.5, 12, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, 10, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#d8392b'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, TAU); ctx.stroke();
+    ctx.fillStyle = '#2b3138'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, TAU); ctx.fill();
+    const base = clock * 0.75 + lh.ph;
+    const flash = night ? Math.pow(Math.max(0, Math.cos((base % Math.PI) * 2)), 6) : 0;
+    ctx.fillStyle = night ? `rgba(255,240,170,${0.7 + 0.3 * flash})` : '#ffe9a8';
+    ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#2b3138'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, 10, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBird(bd) {
+    const s = bd.size, f = Math.sin(bd.flap);
+    // shadow far below on the water
+    ctx.save(); ctx.translate(bd.x + 34, bd.y + 48); ctx.rotate(bd.a); ctx.scale(s, s);
+    ctx.fillStyle = 'rgba(4,58,68,0.18)';
+    ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(-3, -9 - f * 3); ctx.lineTo(-5, 0); ctx.lineTo(-3, 9 + f * 3); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.save(); ctx.translate(bd.x, bd.y); ctx.rotate(bd.a); ctx.scale(s, s);
+    const span = 10 + f * 3, sweep = -2 - f * 2.5;
+    ctx.fillStyle = '#e9eef2';
+    ctx.beginPath();
+    ctx.moveTo(2, -1.5); ctx.quadraticCurveTo(0, -span * 0.6, sweep, -span); ctx.quadraticCurveTo(-3, -span * 0.4, -3, -1.5);
+    ctx.moveTo(2, 1.5); ctx.quadraticCurveTo(0, span * 0.6, sweep, span); ctx.quadraticCurveTo(-3, span * 0.4, -3, 1.5);
+    ctx.fill();
+    ctx.fillStyle = '#5b6670';
+    ctx.beginPath(); ctx.arc(sweep, -span, 1.4, 0, TAU); ctx.arc(sweep, span, 1.4, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(0, 0, 5, 1.9, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#f2a93b'; ctx.beginPath(); ctx.moveTo(5, -0.6); ctx.lineTo(7.5, 0); ctx.lineTo(5, 0.6); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCrab(cb) {
+    const p = crabPos(cb);
+    const out = Math.atan2(p[1] - cb.is.y, p[0] - cb.is.x);
+    const k = cb.shy ? 1.22 - 0.34 * cb.e : 0.9;
+    const wet = clamp((k - 1.0) / 0.2, 0, 1);    // 0 on the sand, 1 under the water
+    ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(out); ctx.scale(cb.size, cb.size);
+    ctx.globalAlpha = 1 - wet * 0.7;
+    const wig = cb.moving ? Math.sin(clock * 22 + cb.ph) * 1.4 : 0;
+    ctx.strokeStyle = wet > 0.5 ? '#9a6a5e' : '#b8402a'; ctx.lineWidth = 1.2; ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = -1; i <= 1; i++) {
+      const x = i * 2.6, w = (i % 2 ? wig : -wig);
+      ctx.moveTo(x, -3.5); ctx.lineTo(x - 1.5 + w, -8);
+      ctx.moveTo(x, 3.5); ctx.lineTo(x - 1.5 - w, 8);
+    }
+    ctx.stroke();
+    ctx.fillStyle = wet > 0.5 ? '#b77a6c' : '#e8553a';
+    ctx.beginPath(); ctx.ellipse(0, 0, 4.6, 5.8, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(6.2, -4.2, 2.2, 0, TAU); ctx.arc(6.2, 4.2, 2.2, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#1b2a33';
+    ctx.beginPath(); ctx.arc(3.8, -1.6, 0.9, 0, TAU); ctx.arc(3.8, 1.6, 0.9, 0, TAU); ctx.fill();
+    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   function fishShape(gold, wob) {
@@ -2112,6 +2402,8 @@
     get stats() { return { score, fishEaten, creaturesEaten, level, len: Math.floor(dragon.len), combo, boosters, fuel: +fuel.toFixed(2), sub: +sub.toFixed(2), creatures: creatures.length, tiles: tiles.size }; },
     giveBooster() { boosters = Math.min(BOOST_MAX, boosters + 1); },
     spawnBigFish() { spawnBigFish(); },
+    get boats() { return boats.map((b) => ({ kind: b.kind, x: Math.round(b.x), y: Math.round(b.y), v: Math.round(b.v), path: b.path.length, wait: +b.wait.toFixed(1) })); },
+    get world() { return { nav: nav.length, lighthouses: lighthouses.length, birds: birds.length, crabs: crabs.length }; },
     unlockCreatures() { fishEaten = Math.max(fishEaten, CREATURES.octopus.unlock); creaturesOn = true; creatureTimer = 0; },
     get ambient() { return amb ? { running: actx.state, nextWave: +amb.nextWave.toFixed(1) } : null; },
     store, startGame, toMenu,

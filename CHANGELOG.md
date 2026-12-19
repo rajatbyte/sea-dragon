@@ -3,6 +3,17 @@
 All notable changes to Sea Dragon. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for big game changes, MINOR for new features, PATCH for fixes.
 
+## [1.4.0] - 2026-12-19
+
+- Boosters shown as battery cells that charge up and drain while diving; the bar under them is only the timer to the next booster and stays until all cells are full
+- Boost card shows Gliding or Diving
+- Two lighthouses on two far-apart islands; at night they sweep a rotating beam and flash
+- Boats now sail from island to island on real sea routes, starting beside an island; fleet of 3 small, 2 medium and 1 big boat, each size with its own speed and wake
+- The big boat runs between the two lighthouses, calling at other islands on the way
+- Seabirds fly between islands and circle over them
+- Crabs on the beaches; shy ones walk out of the water when the dragon comes close and slip back when it leaves
+- Tide now also sets boat speed (Calm slower, Storm faster)
+
 ## [1.3.0] - 2026-12-19
 
 - Swim speed button on the play screen: 1× (default) → 2× → 3× → 1×; your choice is saved

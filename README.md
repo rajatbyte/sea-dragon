@@ -23,7 +23,8 @@ npx serve .
 
 ## Features
 
-- New random map every game: islands with palms and sand, sandbars, rocky islets and boats sailing loops
+- New random map every game: islands with palms and sand, sandbars, rocky islets and two lighthouses
+- Boats sailing between islands (3 small, 2 medium, 1 big), seabirds and beach crabs
 - Waves rolling onto every shore
 - Fish, golden bonus fish, and sea creatures that unlock as you go: starfish +20 (10 fish), jellyfish +50 (20 fish), octopus +100 (50 fish)
 - A big gold fish every 100 fish caught (+500)
